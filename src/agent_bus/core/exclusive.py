@@ -73,6 +73,22 @@ BEGIN SELECT RAISE(ABORT,'exclusive handoff required'); END;
 CREATE TRIGGER IF NOT EXISTS exclusive_frozen BEFORE UPDATE ON runtime_attempts
 WHEN EXISTS (SELECT 1 FROM exclusive_mandates WHERE OLD.task_id=implementation)
 BEGIN SELECT RAISE(ABORT,'exclusive handoff is immutable'); END;
+CREATE TABLE IF NOT EXISTS exclusive_git (
+    integration TEXT PRIMARY KEY, review TEXT UNIQUE NOT NULL, implementation TEXT UNIQUE NOT NULL,
+    objective TEXT NOT NULL, coordinator TEXT NOT NULL, repo TEXT NOT NULL,
+    candidate TEXT NOT NULL, target TEXT NOT NULL, mandate_at TEXT NOT NULL, issuer TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS exclusive_checks (
+    operation_key TEXT PRIMARY KEY, integration TEXT NOT NULL, intent TEXT NOT NULL,
+    context TEXT NOT NULL, result TEXT
+);
+CREATE TRIGGER IF NOT EXISTS exclusive_no_publish BEFORE INSERT ON reviews
+WHEN EXISTS (SELECT 1 FROM exclusive_git WHERE NEW.task_id=integration)
+BEGIN SELECT RAISE(ABORT,'exclusive verification only'); END;
+CREATE TRIGGER IF NOT EXISTS exclusive_no_accept BEFORE UPDATE OF status ON tasks
+WHEN NEW.status='done' AND EXISTS (
+    SELECT 1 FROM exclusive_git WHERE NEW.task_id IN (integration,implementation))
+BEGIN SELECT RAISE(ABORT,'exclusive verification only'); END;
 COMMIT;
 """
 
@@ -238,6 +254,10 @@ def _resolve(
 
 
 def setup_exclusive_routes(bus: MessageBus) -> None:
+    from agent_bus.core.verification import setup_verification
+
+    setup_verification(bus)
+
     @bus.app.exception_handler(continuity.Discontinuity)
     async def discontinuity(request: Request, exc: continuity.Discontinuity) -> JSONResponse:
         return JSONResponse(

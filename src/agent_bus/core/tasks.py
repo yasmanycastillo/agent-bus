@@ -488,7 +488,8 @@ class TaskManager:
             release_reviews(connection, now)
             # Unblock tasks whose dependencies are now all done; reviews wait for release_reviews.
             for blocked in connection.execute(
-                "SELECT task_id, depends_on FROM tasks WHERE status = 'blocked' AND blocked_reason IS NOT ?",
+                "SELECT task_id, depends_on FROM tasks WHERE status = 'blocked' AND blocked_reason IS NOT ? "
+                "AND NOT EXISTS (SELECT 1 FROM exclusive_git WHERE integration=tasks.task_id)",
                 (REVIEW_WAIT,),
             ).fetchall():
                 dependencies = json.loads(blocked["depends_on"] or "[]")

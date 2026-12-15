@@ -121,6 +121,10 @@ async def _integrate(
             "error": review_gap,
             "task_status": stored.status.value if stored else "pending",
         }
+    if await bus.db.conn.execute_fetchall(
+        "SELECT 1 FROM exclusive_mandates WHERE implementation=?", (implementation_task_id,)
+    ):
+        return {"status": "verification_required", "task_id": task_id}
     target_sha = await _rev_parse(repo_dir, "HEAD")
     candidate_sha = await _rev_parse(workspace_ref, "HEAD")
     branch = candidate_branch or await _rev_parse(workspace_ref, "--abbrev-ref", "HEAD")
@@ -198,6 +202,13 @@ async def _integrate(
 async def _independent_review_gap(
     bus: MessageBus, task_id: str, implementation_task_id: str, candidate_sha: str,
 ) -> str | None:
+    from agent_bus.core.verification import review_gap
+
+    exclusive, gap = await bus.db.transaction(
+        lambda conn: review_gap(conn, task_id, implementation_task_id, candidate_sha), write=False
+    )
+    if exclusive:
+        return gap
     integration = await bus.tasks.get(task_id)
     review_task = None
     for dependency_id in integration.depends_on if integration else []:

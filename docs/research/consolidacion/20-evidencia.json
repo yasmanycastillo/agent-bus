@@ -1,0 +1,88 @@
+{
+  "before": {
+    "ref": "93bbcbcabf38263a322a960ac4d3adccac29754e",
+    "head": "93bbcbcabf38263a322a960ac4d3adccac29754e",
+    "branch": "refs/heads/main",
+    "index": "100644 18536b893a4dd2f0bc18ef3c2cbded93c7ca0b0f 0\tbase\n100644 1de4c7751337d70cc4711bed89922734679aa744 0\ttest_money.py",
+    "tree": {
+      "base": "7b9609796e05aa28b0fc43c005b704f1300e611a6dc0336d73e1325d3f7a3d04",
+      "test_money.py": "501f737d3ab8f432181b302cd5463f757daf0b4bdd29e39f5aebb2beb4980e66"
+    },
+    "status": ""
+  },
+  "after": {
+    "ref": "93bbcbcabf38263a322a960ac4d3adccac29754e",
+    "head": "93bbcbcabf38263a322a960ac4d3adccac29754e",
+    "branch": "refs/heads/main",
+    "index": "100644 18536b893a4dd2f0bc18ef3c2cbded93c7ca0b0f 0\tbase\n100644 1de4c7751337d70cc4711bed89922734679aa744 0\ttest_money.py",
+    "tree": {
+      "base": "7b9609796e05aa28b0fc43c005b704f1300e611a6dc0336d73e1325d3f7a3d04",
+      "test_money.py": "501f737d3ab8f432181b302cd5463f757daf0b4bdd29e39f5aebb2beb4980e66"
+    },
+    "status": ""
+  },
+  "context": {
+    "integration": "e4-verify-36f17716df904b58b0e8f8d66ce67eb3",
+    "review": "ins-85b7961b5e92-review-bob",
+    "implementation": "ins-85b7961b5e92-implement-dev",
+    "objective": "ins-85b7961b5e92",
+    "coordinator": "lead",
+    "repo": "synthetic",
+    "candidate": "topic",
+    "target": "main",
+    "mandate_at": "2026-12-15T21:00:19.224863+00:00",
+    "issuer": "lead",
+    "revision": "handoff-8a3632a06885",
+    "sha": "0aa3b61a5fd517f2bf555a1ca3865c887dbb69c9",
+    "implementer": "dev",
+    "reviewer": "bob",
+    "round": 2,
+    "acceptance_criteria": "[]",
+    "criteria": "[]",
+    "resolution_id": "417eab00a5e84df386d9b1318165a5ff",
+    "mandate": "exclusive-v1",
+    "policies": [],
+    "base": "93bbcbcabf38263a322a960ac4d3adccac29754e",
+    "author": "lead",
+    "operation_key": "compose"
+  },
+  "result": {
+    "status": "passed",
+    "published_sha": null,
+    "command": [
+      "python",
+      "-I",
+      "-B",
+      "-m",
+      "unittest",
+      "discover"
+    ],
+    "python": "3.12.7",
+    "platform": "Linux",
+    "isolation": "temporary clone",
+    "tree": "f99adaa27ee6c238a2dfcd4176a34061365eff7f",
+    "integration_sha": null,
+    "git": "git version 2.47.2",
+    "compose": [
+      "git",
+      "merge",
+      "--no-ff",
+      "--no-commit",
+      "0aa3b61a5fd517f2bf555a1ca3865c887dbb69c9"
+    ],
+    "suite": {
+      "status": "passed",
+      "exit": 0,
+      "tests": 1,
+      "stderr_sha256": "fb184ea57734512b1f088f9181209901b9cd46df3eb7eaa2500ea9e48dde20b5"
+    },
+    "gate": "approve",
+    "reason": "All gatekeeper checks passed: clean diff, green tests, security verified.",
+    "completed_at": "2026-12-15T21:00:19.427231+00:00",
+    "conditions_held": true
+  },
+  "workflow_gap": null,
+  "reviews": 0,
+  "decisions": 2,
+  "negative_controls": 2
+}

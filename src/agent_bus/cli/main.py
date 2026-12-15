@@ -610,6 +610,26 @@ def work_reassign(task_id: str, new_owner: str):
             click.echo(f"Error: {_explain_error(resp)}")
 
 
+@work.command("verify")
+@click.argument("action", type=click.Choice(["bind", "prepare", "lookup"]))
+@click.argument("identifier")
+@click.argument("payload", type=click.File("r"))
+def work_verify(action: str, identifier: str, payload: click.utils.LazyFile) -> None:
+    """Bind REVIEW or prepare/recover G using a retained JSON request."""
+    import re
+
+    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", identifier):
+        raise click.UsageError("Invalid identifier")
+    with _client() as client:
+        try:
+            response = client.post(f"/verification/{identifier}/{action}", json=json.load(payload), timeout=150)
+        except (ValueError, httpx.TransportError) as exc:
+            raise click.ClickException(f"{exc}. Check the operation key before retrying") from exc
+        if response.status_code != 200:
+            raise click.ClickException(f"{response.status_code}: {response.text}")
+        click.echo(response.text)
+
+
 @work.command("exclusive")
 @click.argument("review")
 @click.option("--mandate", metavar="IMPLEMENTATION", help="Admin: enroll before first handoff.")

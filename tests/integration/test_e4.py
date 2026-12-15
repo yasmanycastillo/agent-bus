@@ -418,7 +418,9 @@ def crash_server():
 
             def trace(sql):
                 nonlocal deciding
-                deciding |= sql.strip().startswith("INSERT INTO exclusive_decisions")
+                deciding |= sql.strip().startswith(
+                    ("INSERT INTO exclusive_decisions", "UPDATE exclusive_checks SET result")
+                )
                 if deciding and cut and " ".join(sql.split()).startswith(cut):
                     os._exit(71)
 
@@ -432,7 +434,11 @@ def crash_server():
     @app.middleware("http")
     async def interrupt(request, call_next):
         response = await call_next(request)
-        if cut == "after" and request.url.path.endswith("/verdict") and response.status_code == 200:
+        if (
+            cut == "after"
+            and request.url.path.endswith(("/verdict", "/prepare"))
+            and response.status_code == 200
+        ):
             os._exit(72)
         return response
 
@@ -1059,7 +1065,7 @@ async def test_git_boundary(project, tmp_path, monkeypatch):
     assert receipt["sha"] == second
     await bus.tasks.create("integration", "Integrate", depends_on=[review])
     gap = await _independent_review_gap(bus, "integration", impl, second)
-    assert gap == "independent review is missing"
+    assert gap == "exclusive approval or binding is missing"
     seen = []
 
     async def record(response):
@@ -1124,3 +1130,393 @@ async def test_git_boundary(project, tmp_path, monkeypatch):
             )
         )
     )
+
+
+def git_at(repo, *args):
+    return subprocess.check_output(
+        [
+            "git",
+            "-c",
+            "user.name=E4",
+            "-c",
+            "user.email=e4@example.invalid",
+            "-c",
+            "core.hooksPath=" + os.devnull,
+            *args,
+        ],
+        cwd=repo,
+        text=True,
+    ).strip()
+
+
+def destination(repo):
+    import hashlib
+
+    return dict(
+        ref=git_at(repo, "rev-parse", "refs/heads/main"),
+        head=git_at(repo, "rev-parse", "HEAD"),
+        branch=git_at(repo, "symbolic-ref", "HEAD"),
+        index=git_at(repo, "ls-files", "-s"),
+        tree={
+            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in repo.iterdir()
+            if p.is_file()
+        },
+        status=git_at(repo, "status", "--porcelain"),
+    )
+
+
+@pytest.fixture
+async def verified_pair(project, tmp_path, monkeypatch):
+    bus, client, users = project
+    for name in tuple(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    bus.project_root = repo
+    monkeypatch.setenv("AGENT_BUS_E4_VERIFY_ROOT", str(repo))
+    git_at(repo, "init", "-b", "main")
+    (repo / "test_money.py").write_text(
+        "import unittest, money\nclass T(unittest.TestCase):\n def test_round(self): self.assertEqual(money.rounded(1.234),1.23)\n"
+    )
+    git_at(repo, "add", ".")
+    git_at(repo, "commit", "-m", "original tests")
+    dev = tmp_path / "dev"
+    git_at(repo, "worktree", "add", "-b", "topic", str(dev))
+    (repo / "base").write_text("target only")
+    git_at(repo, "add", ".")
+    git_at(repo, "commit", "-m", "target")
+    before = destination(repo)
+
+    def submit(code):
+        (dev / "money.py").write_text(code + "\n")
+        git_at(dev, "add", ".")
+        git_at(dev, "commit", "-m", "delivery")
+        return git_at(dev, "rev-parse", "HEAD")
+
+    rejected = submit("def rounded(x): return x")
+    r, i = await prepare(client, users, first_sha=rejected)
+    link = dict(implementation=i, candidate="topic", target="main")
+    response = await client.post(f"/verification/{r}/bind", json=link)
+    g = response.raise_for_status().json()["integration"]
+    assert (await client.post(f"/verification/{r}/bind", json=link)).json()["integration"] == g
+    for key, verdict in [("no", "changes_requested"), ("yes", "approve")]:
+        if key == "yes":
+            sha = submit("def rounded(x): return round(x,2)")
+            await deliver(client, users, i, "second", sha)
+        receipt = (
+            (
+                await client.post(
+                    f"/exclusive/{r}/verdict",
+                    json=await intent(client, r, key, verdict),
+                    headers=auth(users["bob"]),
+                )
+            )
+            .raise_for_status()
+            .json()["receipt"]
+        )
+    body = {k: receipt[k] for k in ("revision", "sha", "resolution_id")}
+    body.update(operation_key="compose", base=before["ref"])
+    yield g, i, r, body, repo, dev, submit, before
+    assert destination(repo) == before and not git_at(repo, "remote")
+
+
+async def test_verification(project, verified_pair, tmp_path):
+    from agent_bus.workflows.runner import _independent_review_gap, _integrate
+    from agent_bus.worker.integrator import BranchIntegrator
+
+    bus, client, users = project
+    g, i, r, body, repo, dev, submit, before = verified_pair
+    url = f"/verification/{g}/"
+    assert await _independent_review_gap(bus, g, i, body["sha"]) is None
+    assert await _independent_review_gap(bus, "other", i, body["sha"])
+    assert (await _integrate(bus, g, i, str(repo), str(dev), "topic", 10))[
+        "status"
+    ] == "verification_required"
+    assert (
+        await client.post(url + "prepare", json=body, headers=auth(users["dev"]))
+    ).status_code == 403
+    assert (await client.post(url + "prepare", json=dict(body, base="c" * 40))).status_code == 409
+    result = (await client.post(url + "prepare", json=body)).raise_for_status().json()
+    assert result["current"] and result["result"]["status"] == "passed", result
+    assert result["result"]["integration_sha"] is None and result["result"]["published_sha"] is None
+    assert (await client.post(url + "prepare", json=body)).json()["replayed"]
+    assert (await client.post(url + "prepare", json=dict(body, sha="f" * 40))).status_code == 409
+    assert (
+        await client.post("/verification/other/lookup", json={"operation_key": "compose"})
+    ).status_code == 403
+    for task in (i, g):
+        for route in ("integrated", "done"):
+            assert (await client.post(f"/tasks/{task}/{route}", json={})).status_code == 409
+    direct = await BranchIntegrator(repo).integrate_task(g, "dev", dev, "topic")
+    assert not direct.merged and direct.status == "blocked"
+    other = await BranchIntegrator(repo).integrate_task("other", "dev", dev, "topic")
+    assert not other.merged and other.status == "blocked"
+    publication = await BranchIntegrator(repo)._publish(body["sha"], "main", body["base"])
+    assert not publication.published and publication.error == "E4 verification only"
+    with sqlite3.connect(bus.db.db_path) as c:
+        assert c.execute("SELECT count(*) FROM reviews").fetchone() == (0,)
+        assert c.execute("SELECT count(*) FROM exclusive_checks").fetchone() == (1,)
+        assert c.execute("SELECT count(*) FROM exclusive_decisions").fetchone() == (2,)
+        assert c.execute(
+            "SELECT count(*) FROM audit_log WHERE action='verification_finish'"
+        ).fetchone() == (1,)
+
+        def observe_check():
+            row = c.execute("SELECT context,result FROM exclusive_checks").fetchone()
+            assert json.loads(row[0])["sha"] == git_at(dev, "rev-parse", "HEAD")
+            assert json.loads(row[1])["tree"] == git_at(
+                repo, "merge-tree", "--write-tree", body["base"], body["sha"]
+            )
+
+        observe_check()
+        c.execute("UPDATE exclusive_checks SET result=json_set(result,'$.tree','altered')")
+        with pytest.raises(AssertionError):
+            observe_check()
+        c.rollback()
+    clone = tmp_path / "control"
+    git_at(tmp_path, "clone", "--no-local", str(repo), str(clone))
+    assert destination(clone) == before
+    git_at(clone, "commit", "--allow-empty", "-m", "negative")
+    assert destination(clone) != before
+    print(
+        json.dumps(
+            dict(
+                before=before,
+                after=destination(repo),
+                context=dict(result["context"], repo="synthetic"),
+                result=result["result"],
+                workflow_gap=None,
+                reviews=0,
+                decisions=2,
+                negative_controls=2,
+            )
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "candidate",
+        "base",
+        "owner",
+        "policy",
+        "mandate",
+        "revocation",
+        "same",
+        "aba",
+        "lease",
+        "witness",
+    ],
+)
+async def test_verification_barrier(project, verified_pair, monkeypatch, tmp_path, change):
+    import threading
+    from agent_bus.core import verification, continuity
+
+    bus, client, users = project
+    g, i, r, body, repo, dev, submit, before = verified_pair
+    url = f"/verification/{g}/"
+    key = {"operation_key": "compose"}
+    started, release = threading.Event(), threading.Event()
+    compose = verification._compose
+
+    def barrier(data):
+        started.set()
+        assert release.wait(10)
+        return compose(data)
+
+    monkeypatch.setattr(verification, "_compose", barrier)
+    db = Path(bus.db.db_path)
+    if change == "witness":
+        folder = tmp_path / "witness"
+        folder.mkdir()
+        checkpoint = folder / "required"
+        continuity.administer(db, checkpoint, "enroll")
+        bus.db.e4_checkpoint = checkpoint
+        bus.db.e4_protected = True
+    pending = asyncio.create_task(client.post(url + "prepare", json=body))
+    try:
+        assert await asyncio.to_thread(started.wait, 5)
+        second = (await client.post(url + "prepare", json=body)).raise_for_status().json()
+        assert second["replayed"] and second["result"] is None
+        if change == "candidate":
+            submit("def rounded(x): return 0")
+        elif change == "base":
+            git_at(repo, "commit", "--allow-empty", "-m", "drift")
+            before.update(
+                ref=git_at(repo, "rev-parse", "HEAD"), head=git_at(repo, "rev-parse", "HEAD")
+            )
+        elif change in ("same", "aba"):
+            if change == "aba":
+                await deliver(client, users, i, "againB", "b" * 40)
+            await deliver(client, users, i, "againA", body["sha"])
+        else:
+            with sqlite3.connect(db) as c:
+                if change == "owner":
+                    c.execute("UPDATE tasks SET owner='sam' WHERE task_id=?", (r,))
+                elif change == "policy":
+                    c.execute("INSERT INTO evidence_policies VALUES(?,1,1,1,0)", (g,))
+                elif change == "mandate":
+                    c.execute("UPDATE exclusive_mandates SET issued_at='later'")
+                elif change == "revocation":
+                    c.execute("UPDATE sessions SET revoked=1 WHERE agent_id='bob'")
+                elif change == "lease":
+                    c.execute(
+                        "INSERT INTO locks(file_path,locked_by,locked_at,expires_at) VALUES(?,'sam','0',?)",
+                        (str(repo / "money.py"), time.time() + 60),
+                    )
+                else:
+                    backup(db, tmp_path / "good")
+                    c.execute("UPDATE exclusive_decisions SET content='{}'")
+    finally:
+        release.set()
+    response = await pending
+    if change == "witness":
+        assert response.status_code == 503
+        await bus.db.close()
+        continuity.administer(tmp_path / "good", checkpoint, "hold")
+        continuity.administer(tmp_path / "good", checkpoint, "resume")
+        monkeypatch.setenv("AGENT_BUS_E4_WITNESS", str(checkpoint))
+        async with reboot(tmp_path / "good") as restored:
+            assert (
+                await restored.post(url + "lookup", json=key, headers=auth(users["lead"]))
+            ).json()["result"] is None
+        return
+    result = response.raise_for_status().json()
+    assert result["result"]["status"] == "changed" and not result["current"]
+    assert not (await client.post(url + "lookup", json=key)).json()["current"]
+    with sqlite3.connect(db) as c:
+        assert c.execute("SELECT count(*) FROM exclusive_checks").fetchone() == (1,)
+
+
+@pytest.mark.parametrize(
+    "case", ["candidate_failure", "environment_error", "conflict", "original", "insufficient"]
+)
+async def test_verification_diagnosis(project, verified_pair, case):
+    bus, client, users = project
+    g, i, r, body, repo, dev, submit, before = verified_pair
+    if case == "conflict":
+        (dev / "base").write_text("incompatible")
+    if case == "original":
+        (dev / "test_money.py").write_text(
+            "import unittest\nclass T(unittest.TestCase):\n def test_false(self): pass\n"
+        )
+    sha = submit(
+        "import missing_e4_dependency"
+        if case == "environment_error"
+        else "def rounded(x): return 42"
+    )
+    await deliver(client, users, i, "new", sha)
+    decision = await intent(client, r, "updated", "approve")
+    receipt = (
+        (await client.post(f"/exclusive/{r}/verdict", headers=auth(users["bob"]), json=decision))
+        .raise_for_status()
+        .json()["receipt"]
+    )
+    if case == "insufficient":
+        with sqlite3.connect(bus.db.db_path) as c:
+            c.execute("INSERT INTO evidence_policies VALUES(?,1,1,1,0)", (g,))
+    body.update(revision=receipt["revision"], resolution_id=receipt["resolution_id"], sha=sha)
+    result = (
+        (await client.post(f"/verification/{g}/prepare", json=body))
+        .raise_for_status()
+        .json()["result"]
+    )
+    assert result["status"] == ("candidate_failure" if case == "original" else case), result
+    assert (await client.get(f"/exclusive/{r}")).json()["implementation_status"] == "in_review"
+
+
+async def test_verification_process(project, verified_pair, tmp_path, allowed_test_ports):
+    bus, client, users = project
+    g, i, r, body, repo, dev, submit, before = verified_pair
+    renewed = await bus.sessions.create("lead", "admin")
+    db = bus.db.db_path
+    await bus.db.close()
+    credential = tmp_path / "lead.json"
+    credential.write_text(json.dumps(users["lead"]))
+    credential.chmod(0o600)
+    env = dict(
+        os.environ,
+        AGENT_BUS_PROJECT_ROOT=str(repo),
+        AGENT_BUS_PROJECT_ID="demo",
+        AGENT_BUS_DATABASE_PATH=db,
+        AGENT_BUS_AGENT_ID="lead",
+        AGENT_BUS_SESSION_FILE=str(credential),
+        PYTHONPATH=str(Path(__file__).resolve().parents[2] / "src"),
+    )
+    path = tmp_path / "request.json"
+
+    def cli(url, action, payload):
+        path.write_text(json.dumps(payload))
+        return subprocess.run(
+            [
+                str(Path(sys.executable).with_name("agent-bus")),
+                "work",
+                "verify",
+                action,
+                g,
+                str(path),
+            ],
+            env=dict(env, AGENT_BUS_URL=url),
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+
+    for cut in ("COMMIT", "after"):
+        body["operation_key"] = cut
+        with server(env, allowed_test_ports, cut) as (child, url, _):
+            sent = cli(url, "prepare", body)
+            assert sent.returncode != 0 and child.poll() in (71, 72), sent.stderr
+        with sqlite3.connect(db) as c:
+            saved = c.execute(
+                "SELECT result FROM exclusive_checks WHERE operation_key=?", (cut,)
+            ).fetchone()
+            assert saved and bool(saved[0]) == (cut == "after")
+    credential.write_text(json.dumps(renewed))
+    with server(env, allowed_test_ports) as (_, url, _):
+        for key in ("COMMIT", "after"):
+            got = cli(url, "lookup", dict(operation_key=key))
+            assert got.returncode == 0, got.stderr
+            assert json.loads(got.stdout)["current"] == (key == "after")
+        assert json.loads(cli(url, "prepare", body).stdout)["replayed"]
+    with sqlite3.connect(db) as c:
+        assert c.execute("SELECT count(*),count(result) FROM exclusive_checks").fetchone() == (2, 1)
+
+
+async def test_verification_recovery_and_upgrade(project, verified_pair, tmp_path):
+    bus, client, users = project
+    g, i, r, body, repo, dev, submit, before = verified_pair
+    url = f"/verification/{g}/"
+    key = {"operation_key": "compose"}
+    path = bus.db.db_path
+    assert (await client.post(url + "prepare", json=body)).json()["current"]
+    copy = tmp_path / "down.db"
+    backup(path, copy)
+    with sqlite3.connect(copy) as c:
+        c.executescript(
+            "DROP TRIGGER exclusive_no_accept; DROP TRIGGER exclusive_no_publish; DROP TABLE exclusive_checks; DROP TABLE exclusive_git;"
+        )
+        assert c.execute("SELECT count(*) FROM exclusive_decisions").fetchone() == (2,)
+    async with reboot(copy):
+        with sqlite3.connect(copy) as c:
+            assert c.execute("SELECT count(*) FROM exclusive_checks").fetchone() == (0,)
+            assert c.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    with sqlite3.connect(path) as c:
+        c.execute("UPDATE exclusive_checks SET result=json_set(result,'$.tree','changed')")
+    assert (await client.post(url + "lookup", json=key)).status_code == 409
+    assert (await client.post(url + "prepare", json=dict(body, operation_key="deliberate"))).json()[
+        "current"
+    ]
+    git_at(repo, "merge", "--no-ff", "--no-edit", "topic")
+    before.update(destination(repo))
+    from agent_bus.worker.integrator import BranchIntegrator
+
+    assert not (await BranchIntegrator(repo).integrate_task(g, "dev", dev, "topic")).merged
+    assert not (await client.post(url + "lookup", json={"operation_key": "deliberate"})).json()[
+        "current"
+    ]

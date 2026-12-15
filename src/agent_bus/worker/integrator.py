@@ -257,6 +257,9 @@ class BranchIntegrator:
         require_approval: bool | None = None,
         ref_box: dict[str, str] | None = None,
     ) -> IntegratorResult:
+        if (task_id.startswith("e4-verify-")
+                or os.getenv("AGENT_BUS_E4_VERIFY_ROOT") == str(self.repo_dir.resolve())):
+            return IntegratorResult(False, False, "blocked", error="E4 verification only")
         if not await self._is_git_repo():
             # Refuse before running tests, recording reviews or touching the author's task.
             return IntegratorResult(False, False, "rejected", error="Integrator requires a Git checkout.",
@@ -854,6 +857,8 @@ class BranchIntegrator:
         self, integration_sha: str, target_branch: str, target_sha: str
     ) -> PublicationOutcome:
         """Safe checked-out-target publication primitive (see _integrate)."""
+        if os.getenv("AGENT_BUS_E4_VERIFY_ROOT") == str(self.repo_dir.resolve()):
+            return PublicationOutcome(False, False, error="E4 verification only")
         try:
             current = await self._git_output("symbolic-ref", "--short", "HEAD")
             if current != target_branch:
