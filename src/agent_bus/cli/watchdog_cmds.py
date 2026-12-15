@@ -32,7 +32,7 @@ def _integrator_running() -> bool | None:
 def _check(notifier: ExternalNotifier, review_minutes: float, stuck_minutes: float) -> int:
     from agent_bus.cli.main import _client
 
-    with _client() as client:  # type: ignore[no-untyped-call]
+    with _client() as client:
         response = client.get("/tasks")
         response.raise_for_status()
         tasks = response.json()

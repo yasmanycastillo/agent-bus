@@ -335,7 +335,7 @@ class TaskManager:
                 for task_id in batch_ids
             ]
 
-        rows = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        rows = await self._db.transaction(transaction)
         return [self._row_to_task(row) for row in rows if row is not None]
 
     async def get(self, task_id: str) -> Task | None:
@@ -407,7 +407,7 @@ class TaskManager:
                 (agent_id, now, task_id),
             ).fetchone()
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     async def reassign(self, task_id: str, new_owner: str) -> Task | None:
@@ -439,7 +439,7 @@ class TaskManager:
                 (new_owner, status, now, task_id),
             ).fetchone()
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     async def complete(
@@ -456,6 +456,10 @@ class TaskManager:
         def transaction(connection: sqlite3.Connection) -> Any:
             current = connection.execute("SELECT owner FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
             if current is None:
+                return None
+            if actor and not as_coordinator and connection.execute(
+                "SELECT 1 FROM exclusive_mandates WHERE implementation=?", (task_id,),
+            ).fetchone():
                 return None
             evidence_json = json.dumps(evidence) if evidence is not None else None
             condition = " AND owner = ? AND status IN ('in_progress', 'in_review')" if actor else " AND status != 'done'"
@@ -503,7 +507,7 @@ class TaskManager:
                 )
             return row
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     async def release_if_idle(self, task_id: str) -> bool:
@@ -554,7 +558,7 @@ class TaskManager:
             )
             return True
 
-        return bool(await self._db.transaction(transaction))  # type: ignore[no-untyped-call]
+        return bool(await self._db.transaction(transaction))
 
     async def release(self, task_id: str) -> None:
         """Return an in-progress task to the free pool after a launch that did not finish."""
@@ -567,7 +571,7 @@ class TaskManager:
                 (now, task_id),
             )
 
-        await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        await self._db.transaction(transaction)
 
     async def finish_integration(self, task_id: str) -> Task | None:
         """Mark a merged integration done from any status other than done."""
@@ -580,7 +584,7 @@ class TaskManager:
                 (now, task_id),
             ).fetchone()
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         if row is not None:
             return self._row_to_task(row)
         return await self.get(task_id)
@@ -624,7 +628,7 @@ class TaskManager:
                 release_reviews(connection, now)
             return row
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     async def hold_for_review(self, task_id: str, implementation_ids: list[str]) -> None:
@@ -651,7 +655,7 @@ class TaskManager:
             )
             release_reviews(connection, now)
 
-        await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        await self._db.transaction(transaction)
 
     async def block(self, task_id: str, reason: str | None = None, actor: str | None = None) -> Task | None:
         """Mark a task as blocked. A named actor must own it; admins pass no actor."""
@@ -667,7 +671,7 @@ class TaskManager:
                 params,
             ).fetchone()
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     async def lock_files(self, task_id: str, paths: list[str], actor: str | None = None) -> Task | None:
@@ -683,7 +687,7 @@ class TaskManager:
                 params,
             ).fetchone()
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     async def transfer(
@@ -703,7 +707,10 @@ class TaskManager:
         action = "handoff" if require_owner else "reassign"
 
         def transaction(connection: sqlite3.Connection) -> Any:
-            if connection.execute("SELECT 1 FROM exclusive_mandates WHERE review=?", (task_id,)).fetchone():
+            exclusive_review = connection.execute(
+                "SELECT 1 FROM exclusive_mandates WHERE review=?", (task_id,),
+            ).fetchone()
+            if exclusive_review:
                 if require_owner or new_owner == "free" or not connection.execute(
                     "SELECT 1 FROM sessions WHERE session_id=? AND agent_id=? AND role='admin' "
                     "AND revoked=0 AND expires_at>?", (session_id, actor, time.time()),
@@ -718,7 +725,9 @@ class TaskManager:
             if audit.rowcount == 0:
                 return None
 
-            if new_owner == "free":
+            if exclusive_review:
+                status = ""
+            elif new_owner == "free":
                 dep_rows = connection.execute("SELECT depends_on FROM tasks WHERE task_id = ?", (task_id,)).fetchall()
                 is_blocked = False
                 if dep_rows and dep_rows[0][0]:
@@ -742,7 +751,7 @@ class TaskManager:
             ).fetchall()
             return rows[0]
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     async def unlock_files(self, task_id: str) -> Task | None:
@@ -755,7 +764,7 @@ class TaskManager:
                 (now, task_id),
             ).fetchone()
 
-        row = await self._db.transaction(transaction)  # type: ignore[no-untyped-call]
+        row = await self._db.transaction(transaction)
         return self._row_to_task(row) if row is not None else None
 
     @staticmethod

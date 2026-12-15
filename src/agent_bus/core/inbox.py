@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -33,7 +34,7 @@ class SendResult:
     replayed: bool
 
 
-def _json(value) -> str:
+def _json(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
@@ -75,7 +76,9 @@ class InboxManager:
         if key is not None and (not isinstance(key, str) or not 1 <= len(key) <= 128):
             raise ValueError("idempotency_key must contain 1 to 128 characters")
 
-    def _send(self, connection, envelope, recipients, key, *, acknowledgement=None, reply_source=None):
+    def _send(self, connection: sqlite3.Connection, envelope: Envelope, recipients: list[str],
+              key: str | None, *, acknowledgement: str | None = None,
+              reply_source: list[str] | None = None) -> SendResult:
         # Recipients of a broadcast are frozen on the first send, not included
         # from a potentially changed live registry on replay.
         content = envelope.model_dump(mode="json", exclude={"message_id", "timestamp"})

@@ -34,7 +34,7 @@ def _raise_auth_error(response):
         raise click.ClickException("La sesión no tiene permiso para esta operación")
 
 
-def _client():
+def _client() -> httpx.Client:
     if httpx is None:
         click.echo("httpx not installed. Run: uv sync --extra dev")
         raise SystemExit(1)
@@ -633,7 +633,7 @@ def work_exclusive(review: str, mandate: str | None, path: Path | None, verdict:
     if (mandate and (path or verdict or retry) or (verdict or retry) and not path
             or verdict and retry or not verdict and any(value is not None for value in fields)):
         raise click.UsageError("Choose inspection, mandate, new verdict, lookup or retry")
-    with _client() as client:  # type: ignore[no-untyped-call]
+    with _client() as client:
         if mandate:
             response = client.post(url + "/mandate", json={"implementation": mandate})
         elif path:

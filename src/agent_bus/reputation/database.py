@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 import aiosqlite
 import asyncio
 import logging
@@ -821,7 +822,7 @@ class Database:
         return [row["agent_id"] for row in rows]
 
     @staticmethod
-    async def _wait_for_worker(worker):
+    async def _wait_for_worker[T](worker: asyncio.Task[T]) -> T:
         """Defer even repeated cancellation until the worker has cleaned up."""
         cancelled = None
         while not worker.done():
@@ -841,7 +842,7 @@ class Database:
             raise cancelled
         return worker.result()
 
-    async def transaction(self, operation, *, write=True):
+    async def transaction[T](self, operation: Callable[[sqlite3.Connection], T], *, write: bool = True) -> T:
         """Run a synchronous callback in its own committed transaction.
 
         Connection creation, writer reservation, callback and cleanup all run
@@ -859,7 +860,7 @@ class Database:
             raise RuntimeError("Database path changed after initialization")
         connect_path = self._connect_path
 
-        def runner():
+        def runner() -> T:
             deadline = time.monotonic() + 5
             while True:
                 # Own the busy wait here: SQLite's per-statement timeout would

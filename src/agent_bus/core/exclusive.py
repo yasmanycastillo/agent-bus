@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 
 # Install after the legacy migrations. Guard shared writes even from older clients.
 SCHEMA = """
+BEGIN IMMEDIATE;
+CREATE INDEX IF NOT EXISTS exclusive_attempt_task ON runtime_attempts(task_id)
+ WHERE state='completed' AND candidate_sha IS NOT NULL;
 CREATE TABLE IF NOT EXISTS exclusive_mandates (
     review TEXT PRIMARY KEY, implementation TEXT UNIQUE NOT NULL,
     issuer TEXT NOT NULL, issued_at TEXT NOT NULL
@@ -66,6 +69,7 @@ BEGIN SELECT RAISE(ABORT,'exclusive handoff required'); END;
 CREATE TRIGGER IF NOT EXISTS exclusive_frozen BEFORE UPDATE ON runtime_attempts
 WHEN EXISTS (SELECT 1 FROM exclusive_mandates WHERE OLD.task_id=implementation)
 BEGIN SELECT RAISE(ABORT,'exclusive handoff is immutable'); END;
+COMMIT;
 """
 
 
@@ -213,7 +217,7 @@ def _resolve(
             "UPDATE tasks SET status='blocked',blocked_reason=?,updated_at=? WHERE task_id=?",
             (REVIEW_WAIT, now, review),
         )
-        bus.inbox._send(conn, message, [dev], None)  # type: ignore[no-untyped-call]
+        bus.inbox._send(conn, message, [dev], None)
     else:
         conn.execute("UPDATE tasks SET status='done',updated_at=? WHERE task_id=?", (now, review))
     conn.execute(
@@ -230,6 +234,19 @@ def _resolve(
 
 
 def setup_exclusive_routes(bus: MessageBus) -> None:
+    @bus.app.exception_handler(sqlite3.OperationalError)
+    async def busy(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+        if getattr(exc, "sqlite_errorcode", 0) & 255 not in (
+            sqlite3.SQLITE_BUSY,
+            sqlite3.SQLITE_LOCKED,
+        ):
+            raise exc
+        return JSONResponse(
+            {"error": "Database busy. Retry with the same operation key"},
+            status_code=503,
+            headers={"Retry-After": "1"},
+        )
+
     @bus.app.exception_handler(sqlite3.IntegrityError)
     async def conflict(request: Request, exc: sqlite3.IntegrityError) -> JSONResponse:
         if not str(exc).startswith("exclusive "):
@@ -260,14 +277,14 @@ def setup_exclusive_routes(bus: MessageBus) -> None:
                 raise HTTPException(409, "Mandate already assigned")
             return {"review": review, "implementation": impl}
 
-        return await bus.db.transaction(register)  # type: ignore[no-untyped-call,no-any-return]
+        return await bus.db.transaction(register)
 
     @bus.app.get("/exclusive/{review}")
     async def current(review: str, request: Request) -> dict[str, Any]:
         def read(conn: sqlite3.Connection) -> dict[str, Any]:
             return dict(_current(conn, review, _actor(conn, request)))
 
-        return await bus.db.transaction(read, write=False)  # type: ignore[no-untyped-call,no-any-return]
+        return await bus.db.transaction(read, write=False)
 
     async def operation(review: str, body: Lookup, request: Request) -> dict[str, Any]:
         def transaction(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -333,7 +350,7 @@ def setup_exclusive_routes(bus: MessageBus) -> None:
                 "replayed": replayed,
             }
 
-        return await bus.db.transaction(transaction, write=isinstance(body, Judgment))  # type: ignore[no-untyped-call,no-any-return]
+        return await bus.db.transaction(transaction, write=isinstance(body, Judgment))
 
     @bus.app.post("/exclusive/{review}/verdict")
     async def verdict(review: str, body: Judgment, request: Request) -> dict[str, Any]:

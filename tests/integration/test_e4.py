@@ -134,18 +134,33 @@ async def intent(client, review, key="initial", verdict="changes_requested"):
 def observe(path, review):
     with sqlite3.connect(path) as db:
         rows = db.execute(
-            "SELECT receipt FROM exclusive_decisions WHERE review=?", (review,)
+            "SELECT receipt,verdict,revision,sha FROM exclusive_decisions WHERE review=? ORDER BY rowid",
+            (review,),
         ).fetchall()
         receipts = [json.loads(r[0]) for r in rows]
         audits = db.execute(
-            "SELECT actor_agent_id,actor_session_id,evidence FROM audit_log WHERE action='exclusive_verdict' AND task_id=?",
+            "SELECT actor_agent_id,actor_session_id,evidence FROM audit_log WHERE action='exclusive_verdict' AND task_id=? ORDER BY audit_id",
             (review,),
         ).fetchall()
         assert [(r["author"], r["session"], r["resolution_id"]) for r in receipts] == [
             (a, s, json.loads(e)["resolution_id"]) for a, s, e in audits
         ]
-        for r in receipts:
-            if r["message_id"]:
+        for r, (_, verdict, revision, sha) in zip(receipts, rows, strict=True):
+            assert (r["verdict"], r["revision"], r["sha"]) == (verdict, revision, sha)
+            actual = db.execute(
+                "SELECT task_id,external_ref FROM runtime_attempts WHERE attempt_id=? AND candidate_sha=?",
+                (revision, sha),
+            ).fetchone()
+            assert actual == (r["implementation"], "mcp:" + r["implementer"])
+            notices = db.execute(
+                "SELECT message_id FROM inbox WHERE related_task=? AND json_extract(body,'$.revision')=? AND json_extract(body,'$.verdict')='changes_requested'",
+                (actual[0], revision),
+            ).fetchall()
+            if verdict == "approve":
+                assert r["obligations"] == ["close_review"] and not notices
+            else:
+                assert set(r["obligations"]) == {"local_inbox", "hold_review", "return_to_owner"}
+                assert notices == [(r["message_id"],)], "missing notice"
                 assert (
                     db.execute(
                         "SELECT COUNT(*) FROM inbox WHERE message_id=? AND to_agent=? AND related_task=? AND json_extract(body,'$.revision')=?",
@@ -760,3 +775,40 @@ async def test_in_flight_external_effect_and_unrelated_block(project, tmp_path):
 
 if __name__ == "__main__":
     crash_server()
+
+
+async def test_owner_cannot_accept_own_approved_work(project):
+    _, client, users = project
+    review, impl = await prepare(client, users)
+    body = await intent(client, review, verdict="approve")
+    (
+        await client.post(f"/exclusive/{review}/verdict", headers=auth(users["bob"]), json=body)
+    ).raise_for_status()
+    response = await client.post(f"/tasks/{impl}/done", headers=auth(users["dev"]), json={})
+    assert response.status_code in (403, 409)
+
+
+async def test_exclusive_relay_preserves_hold(project):
+    _, client, users = project
+    review, impl = await prepare(client, users)
+    body = await intent(client, review)
+    (
+        await client.post(f"/exclusive/{review}/verdict", headers=auth(users["bob"]), json=body)
+    ).raise_for_status()
+    result = await client.post(f"/tasks/{review}/reassign", json={"new_owner": "sam"})
+    assert result.raise_for_status().json()["status"] == "blocked"
+    await deliver(client, users, impl, "next")
+    assert (await client.get(f"/exclusive/{review}")).json()["review_status"] == "in_progress"
+
+
+async def test_observer_rejects_missing_obligation_in_receipt(project):
+    bus, client, users = project
+    review, _ = await prepare(client, users)
+    body = await intent(client, review)
+    (
+        await client.post(f"/exclusive/{review}/verdict", headers=auth(users["bob"]), json=body)
+    ).raise_for_status()
+    with sqlite3.connect(bus.db.db_path) as db:
+        db.execute("UPDATE exclusive_decisions SET receipt=json_set(receipt,'$.message_id',NULL)")
+    with pytest.raises(AssertionError):
+        observe(bus.db.db_path, review)

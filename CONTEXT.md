@@ -2,9 +2,13 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Consolidation checkpoint · E4
+
+[Report 16](docs/research/consolidacion/16-consolidacion.md) records the approved local stack, closure and relay fixes, strengthened observer and typing baseline. The operator authorized commits and push to this work branch, with no merge or deployment. ADR-004 remains Proposed.
+
 ## Local E4 implementation · 2026-12-15
 
-[Report 15](docs/research/consolidacion/15-e4.md) and [observations](docs/research/consolidacion/15-e4.json) cover the local [E4 mandate](docs/research/consolidacion/AGENT-BUS-IMPLEMENTACION-E4.md) on clean baseline `7796eaf`. ADR-004 remains Proposed. No deployment, commit or push is authorized here.
+[Report 15](docs/research/consolidacion/15-e4.md) and [observations](docs/research/consolidacion/15-e4.json) cover the local [E4 mandate](docs/research/consolidacion/AGENT-BUS-IMPLEMENTACION-E4.md) on clean baseline `7796eaf`. ADR-004 remains Proposed. That iteration was local only.
 
 An administrator can opt one explicitly paired assigned review into exclusive-v1 before the first handoff. Use `agent-bus work exclusive --help`. The sender keeps a private intent file before sending. The hub serializes the judgment and resolution per handoff attempt, task transitions, local inbox deposit and audit in one SQLite transaction. Look up with the same file after a lost response. A later handoff, even for the same SHA, needs another judgment. Legacy workflows retain their old semantics outside enrollment. The legacy integrator cannot publish an enrolled implementation via its mandatory review write.
 
