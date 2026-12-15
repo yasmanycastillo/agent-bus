@@ -1,0 +1,218 @@
+{
+  "baseline": "7796eaf43f6268ec0ea9b8573e9c76ba55f83be5",
+  "prior_diff": [],
+  "profile": "exclusive-v1",
+  "red": {
+    "test": "test_lost_response",
+    "route": "/tasks/{review}/verdict",
+    "http": [
+      200,
+      200
+    ],
+    "review_ids": [
+      "rev-980e26f8",
+      "rev-b123f774"
+    ]
+  },
+  "validation": {
+    "specific": 14,
+    "suite": "1576 passed, 1 skipped, 8 warnings in 133.59s (0:02:13)",
+    "historical_tests": 21,
+    "historical_exit_codes": [
+      1,
+      1
+    ],
+    "ruff": "pass",
+    "mypy_current": 813,
+    "mypy_baseline": 814
+  },
+  "process_tests": [
+    {
+      "cuts": [
+        "UPDATE tasks SET status='in_progress'",
+        "UPDATE tasks SET status='blocked'",
+        "INSERT OR IGNORE INTO inbox ",
+        "INSERT INTO audit_log",
+        "COMMIT",
+        "after"
+      ],
+      "restart_ms": 501.14,
+      "cli_sends": 6,
+      "lookup": 1,
+      "http_replays": 2,
+      "dictamen": 1,
+      "resolucion": 1,
+      "obligaciones": [
+        "return_to_owner",
+        "hold_review",
+        "local_inbox"
+      ],
+      "audit_verdict": 1,
+      "audit_replay": 2
+    },
+    {
+      "cuts": [
+        "UPDATE tasks SET status='in_progress'",
+        "UPDATE tasks SET status='blocked'",
+        "INSERT OR IGNORE INTO inbox ",
+        "INSERT INTO audit_log",
+        "COMMIT",
+        "after"
+      ],
+      "restart_ms": 585.08,
+      "cli_sends": 6,
+      "lookup": 1,
+      "http_replays": 2,
+      "dictamen": 1,
+      "resolucion": 1,
+      "obligaciones": [
+        "return_to_owner",
+        "hold_review",
+        "local_inbox"
+      ],
+      "audit_verdict": 1,
+      "audit_replay": 2
+    },
+    {
+      "cuts": [
+        "UPDATE tasks SET status='in_progress'",
+        "UPDATE tasks SET status='blocked'",
+        "INSERT OR IGNORE INTO inbox ",
+        "INSERT INTO audit_log",
+        "COMMIT",
+        "after"
+      ],
+      "restart_ms": 521.7,
+      "cli_sends": 6,
+      "lookup": 1,
+      "http_replays": 2,
+      "dictamen": 1,
+      "resolucion": 1,
+      "obligaciones": [
+        "return_to_owner",
+        "hold_review",
+        "local_inbox"
+      ],
+      "audit_verdict": 1,
+      "audit_replay": 2
+    }
+  ],
+  "asgi_sqlite": [
+    {
+      "run": 1,
+      "concurrency": 1,
+      "ms": [
+        7.59,
+        7.31,
+        7.29,
+        7.73,
+        7.42,
+        7.43,
+        7.22,
+        7.4
+      ],
+      "busy": 0,
+      "growth_bytes": 16384,
+      "errors": 0
+    },
+    {
+      "run": 2,
+      "concurrency": 1,
+      "ms": [
+        9.27,
+        9.7,
+        9.83,
+        9.6,
+        10.16,
+        10.17,
+        9.62,
+        10.66
+      ],
+      "busy": 0,
+      "growth_bytes": 28672,
+      "errors": 0
+    },
+    {
+      "run": 3,
+      "concurrency": 1,
+      "ms": [
+        9.58,
+        8.56,
+        8.55,
+        8.5,
+        8.92,
+        8.48,
+        8.65,
+        8.36
+      ],
+      "busy": 0,
+      "growth_bytes": 12288,
+      "errors": 0
+    },
+    {
+      "run": 1,
+      "concurrency": 4,
+      "ms": [
+        20.74,
+        10.11,
+        30.63,
+        40.45,
+        9.59,
+        30.04,
+        19.46,
+        39.74
+      ],
+      "busy": 12,
+      "growth_bytes": 16384,
+      "errors": 0
+    },
+    {
+      "run": 2,
+      "concurrency": 4,
+      "ms": [
+        30.99,
+        41.01,
+        20.14,
+        9.77,
+        10.78,
+        31.12,
+        20.34,
+        40.98
+      ],
+      "busy": 12,
+      "growth_bytes": 28672,
+      "errors": 0
+    },
+    {
+      "run": 3,
+      "concurrency": 4,
+      "ms": [
+        21.7,
+        10.64,
+        41.37,
+        30.77,
+        11.23,
+        31.52,
+        41.49,
+        20.67
+      ],
+      "busy": 12,
+      "growth_bytes": 12288,
+      "errors": 0
+    }
+  ],
+  "upgrade": {
+    "initializations": 2,
+    "unchanged": [
+      "tasks",
+      "reviews",
+      "sessions"
+    ],
+    "integrity_check": "ok"
+  },
+  "gaps": [
+    "restored copy admitted another resolution",
+    "synthetic in-flight writer finished",
+    "legacy rejection may remain in_review"
+  ]
+}

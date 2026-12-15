@@ -241,6 +241,10 @@ class Coordination:
                 raise HTTPException(409, "Task is not active")
             if task["status"] == "blocked" and req.task_status != "blocked":
                 raise HTTPException(409, "Unblock the task before submitting work")
+            if req.task_status != "blocked" and conn.execute(
+                "SELECT 1 FROM exclusive_mandates WHERE implementation=?", (req.task_id,),
+            ).fetchone() and (req.task_status != "in_review" or not req.candidate_sha):
+                raise HTTPException(409, "Exclusive handoff requires in_review and candidate_sha")
             for path, token in releases:
                 if not conn.execute(
                     "SELECT 1 FROM locks WHERE file_path=? AND locked_by=? AND session_id=? "

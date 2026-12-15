@@ -2,11 +2,13 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## Next session · E4 implementation
+## Local E4 implementation · 2026-12-15
 
-**Primary instruction for the new development session** — Read [AGENT-BUS-IMPLEMENTACION-E4.md](docs/research/consolidacion/AGENT-BUS-IMPLEMENTACION-E4.md) in full before acting. The operator reserved its execution exclusively for the new session. This handoff includes the approved work from report 13 and the contractual decisions. E4 implementation, instrumentation and demonstration have not started.
+[Report 15](docs/research/consolidacion/15-e4.md) and [observations](docs/research/consolidacion/15-e4.json) cover the local [E4 mandate](docs/research/consolidacion/AGENT-BUS-IMPLEMENTACION-E4.md) on clean baseline `7796eaf`. ADR-004 remains Proposed. No deployment, commit or push is authorized here.
 
-The mandate lifts the previous pause only within its stated E4 scope. Capture the actual local baseline and pending diff first. Preserve the prior runtime fix and historical evidence. Keep ADR-004 Proposed. The authorization to commit and push this handoff does not extend to the new session.
+An administrator can opt one explicitly paired assigned review into exclusive-v1 before the first handoff. Use `agent-bus work exclusive --help`. The sender keeps a private intent file before sending. The hub serializes the judgment and resolution per handoff attempt, task transitions, local inbox deposit and audit in one SQLite transaction. Look up with the same file after a lost response. A later handoff, even for the same SHA, needs another judgment. Legacy workflows retain their old semantics outside enrollment. The legacy integrator cannot publish an enrolled implementation via its mandatory review write.
+
+Crash tests cover local process loss. Restoring an older database can admit a second resolution. Keep restored stores offline until reconciled against independent evidence. Missing mailbox records trigger an alert. No automatic external repair, proof of reading or distributed recovery. See report 15 for limits and repeatable commands.
 
 ## Architecture checkpoint · 2026-12-15
 
@@ -28,11 +30,11 @@ The ordinary suite passed with 1,562 passed, one skipped and two deprecation war
 
 **Current checkpoint** — The operator approved phases A and B of report 13 with their documented limits. Independent counts from each E3 dataset confirm 39 intentions, 60 effects and 21 excess effects across 33 ordinary observations, excluding the deliberate simultaneous control. Process exit, Git inspection, candidate and external confirmation remain independent. Finalization after a separate Git inspection failure remains open.
 
-**Contract reference** — See [14 · ADR-004 proposal for E4](docs/research/consolidacion/14-contrato-identidad-e4.md). The operator provisionally selected C, stable identity with custody by the sender before transmission. Use D only for explicit advance coordination, independent discovery or additional recovery needs. Agent Bus governs commitments within its remit. Each recovery guarantee specifies when it begins, who sustains it and which losses it covers. Distinguish idempotency, concurrency and recovery of consequences. The persisted rejection and interrupted reopening scenario is a static risk awaiting reproduction.
+**Contract reference** — See [14 · ADR-004 proposal for E4](docs/research/consolidacion/14-contrato-identidad-e4.md). The operator provisionally selected C, stable identity with custody by the sender before transmission. Use D only for explicit advance coordination, independent discovery or additional recovery needs. Agent Bus governs commitments within its remit. Each recovery guarantee specifies when it begins, who sustains it and which losses it covers. Distinguish idempotency, concurrency and recovery of consequences. Report 15 reproduces interrupted reopening on the legacy path.
 
 The operator conceptually approved exclusivity by decision scope (including whole-task exclusivity), separate opinions, binding resolutions and consequences with their evidence, and ordinary successor rights under project policy subject to eligibility and independence. Arrival order can decide only where the mandate permits it. Preserve dissent, original authorship and historical policy. Reassess each pending action under current authority.
 
-The operator approved all five proposals for rejection and alternative C for recoverable obligations. Distinguish rejection, correction, suspension and abandonment. Enforce protection from the effective decision, detect neglected obligations without the sender, and recheck authority, need, applicability and safety before repair. Preserve later progress. Assess recovery and containment separately. The 24-scenario matrix has undergone documentary review only. [ADR-002 through ADR-005](docs/research/consolidacion/08-decisiones.md) remain proposed.
+The operator approved all five proposals for rejection and alternative C for recoverable obligations. Distinguish rejection, correction, suspension and abandonment. Enforce protection from the effective decision, detect neglected obligations without the sender, and recheck authority, need, applicability and safety before repair. Preserve later progress. Assess recovery and containment separately. Report 15 exercises selected variants of the 24-scenario matrix. [ADR-002 through ADR-005](docs/research/consolidacion/08-decisiones.md) remain proposed.
 
 ## Language
 
@@ -71,7 +73,7 @@ _Avoid_: claim, handoff
 **Review**: An assigned task that judges named implementations. It stays blocked until those implementations are submitted and closes once it approves every covered candidate commit.
 _Avoid_: code review comment
 
-**Verdict**: One reviewer's judgment (`approve` or `changes_requested`) on one implementation's candidate commit. `changes_requested` reopens the implementation as pending and free.
+**Verdict**: One reviewer's judgment (`approve` or `changes_requested`) on one implementation's candidate commit. `changes_requested` returns an assigned implementation to its holder. Unassigned legacy work may reopen as pending and free.
 _Avoid_: review result, LGTM
 
 **Agent pane**: An agent TUI that the coordinator opens, drives and closes in the project's private tmux server. Its state (`idle`, `working`, `blocked`, `dead`) is read from the last screen lines; a person answers `blocked` permission questions. Still a prototype.

@@ -30,6 +30,11 @@ def _assigned_reviews(connection, status: str) -> list[tuple[str, list[str]]]:
 
 def _approvals(connection, review_id: str, covered: list[str]) -> dict[str, bool]:
     """For each covered implementation this review judged: does its latest verdict approve the latest candidate?"""
+    exclusive = connection.execute(
+        "SELECT implementation,verdict FROM exclusive_current WHERE review=?", (review_id,),
+    ).fetchone()
+    if exclusive:
+        return {exclusive[0]: exclusive[1] == "approve"}
     latest = {}
     for sha, verdict, evidence in connection.execute(
         "SELECT sha, verdict, evidence FROM reviews WHERE task_id = ? ORDER BY created_at, rowid", (review_id,),
@@ -78,6 +83,11 @@ def coordinated_by(connection, task_id: str, agent_id: str) -> bool:
 
 def approved_candidate(connection, implementation_id: str) -> str | None:
     """The implementation's latest candidate SHA when the latest verdict on that SHA approves it."""
+    exclusive = connection.execute(
+        "SELECT sha,verdict FROM exclusive_current WHERE implementation=?", (implementation_id,),
+    ).fetchone()
+    if exclusive:
+        return exclusive[0] if exclusive[1] == "approve" else None
     candidate = connection.execute(
         "SELECT candidate_sha FROM runtime_attempts WHERE task_id = ? AND state = 'completed'"
         " AND candidate_sha IS NOT NULL ORDER BY updated_at DESC LIMIT 1", (implementation_id,),
@@ -579,7 +589,7 @@ class TaskManager:
         rows = await self._db.conn.execute_fetchall(
             """SELECT action, actor_agent_id, actor_session_id, previous_owner, new_owner, evidence, created_at
                FROM audit_log
-               WHERE task_id = ? AND evidence IS NOT NULL
+               WHERE task_id = ? AND evidence IS NOT NULL AND action NOT IN ('exclusive_verdict', 'exclusive_replay')
                ORDER BY audit_id DESC""",
             (task_id,),
         )
@@ -693,6 +703,12 @@ class TaskManager:
         action = "handoff" if require_owner else "reassign"
 
         def transaction(connection: sqlite3.Connection) -> Any:
+            if connection.execute("SELECT 1 FROM exclusive_mandates WHERE review=?", (task_id,)).fetchone():
+                if require_owner or new_owner == "free" or not connection.execute(
+                    "SELECT 1 FROM sessions WHERE session_id=? AND agent_id=? AND role='admin' "
+                    "AND revoked=0 AND expires_at>?", (session_id, actor, time.time()),
+                ).fetchone():
+                    return None
             audit = connection.execute(
                 """INSERT INTO audit_log
                 (action, task_id, actor_agent_id, actor_session_id, previous_owner, new_owner, created_at)

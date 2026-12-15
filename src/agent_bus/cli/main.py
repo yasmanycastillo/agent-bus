@@ -610,6 +610,74 @@ def work_reassign(task_id: str, new_owner: str):
             click.echo(f"Error: {_explain_error(resp)}")
 
 
+@work.command("exclusive")
+@click.argument("review")
+@click.option("--mandate", metavar="IMPLEMENTATION", help="Admin: enroll before first handoff.")
+@click.option("--file", "path", type=click.Path(path_type=Path), help="Private intent file. Read to recover.")
+@click.option("--verdict", type=click.Choice(["approve", "changes_requested"]))
+@click.option("--implementation")
+@click.option("--revision")
+@click.option("--sha")
+@click.option("--reason")
+@click.option("--retry", is_flag=True, help="Resend exactly the saved intent.")
+def work_exclusive(review: str, mandate: str | None, path: Path | None, verdict: str | None,
+                   implementation: str | None, revision: str | None, sha: str | None,
+                   reason: str | None, retry: bool) -> None:
+    """Inspect REVIEW, issue a decision with a new --file, or recover an existing one."""
+    from uuid import uuid4
+    from pydantic import ValidationError
+    from agent_bus.core.exclusive import Judgment
+
+    url = f"/exclusive/{review}"
+    fields = (implementation, revision, sha, reason)
+    if (mandate and (path or verdict or retry) or (verdict or retry) and not path
+            or verdict and retry or not verdict and any(value is not None for value in fields)):
+        raise click.UsageError("Choose inspection, mandate, new verdict, lookup or retry")
+    with _client() as client:  # type: ignore[no-untyped-call]
+        if mandate:
+            response = client.post(url + "/mandate", json={"implementation": mandate})
+        elif path:
+            session = load_session(get_current_agent())
+            scope = {"project": session["project_id"], "review": review}
+            try:
+                if verdict:
+                    intent = Judgment.model_validate(dict(
+                        operation_key=uuid4().hex, author=session["agent_id"], verdict=verdict,
+                        implementation=implementation, revision=revision, sha=sha, reason=reason,
+                    ))
+                    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as out:
+                        json.dump({"scope": scope, "intent": intent.model_dump()}, out)
+                        out.flush()
+                        os.fsync(out.fileno())
+                    directory = os.open(path.parent, os.O_DIRECTORY)
+                    try:
+                        os.fsync(directory)
+                    finally:
+                        os.close(directory)
+                    click.echo(f"Saved {path} ({intent.operation_key})", err=True)
+                else:
+                    saved = json.loads(path.read_text())
+                    if saved["scope"] != scope:
+                        raise click.ClickException("Intent belongs to another project or review")
+                    intent = Judgment.model_validate(saved["intent"])
+            except (OSError, ValidationError, ValueError, KeyError, TypeError) as exc:
+                raise click.ClickException(f"Cannot use intent file: {exc}") from exc
+            if verdict or retry:
+                try:
+                    response = client.post(url + "/verdict", json=intent.model_dump())
+                except httpx.TransportError as exc:
+                    raise click.ClickException(
+                        f"Outcome unknown. Look up with work exclusive {review} --file {path}"
+                    ) from exc
+            else:
+                response = client.post(url + "/lookup", json={"operation_key": intent.operation_key})
+        else:
+            response = client.get(url)
+        if response.status_code != 200:
+            raise click.ClickException(f"{response.status_code}: {response.text}")
+        click.echo(json.dumps(response.json(), ensure_ascii=False))
+
+
 @work.command("verdict")
 @click.argument("task_id")
 @click.option("--verdict", type=click.Choice(["approve", "changes_requested"]), required=True)

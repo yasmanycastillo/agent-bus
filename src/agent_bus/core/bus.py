@@ -209,6 +209,8 @@ class MessageBus:
         self._setup_routes()
         from agent_bus.core.coordination import setup_coordination_routes
         setup_coordination_routes(self)
+        from agent_bus.core.exclusive import setup_exclusive_routes
+        setup_exclusive_routes(self)
 
     def _setup_routes(self) -> None:
         # Storage owns atomic conflict checks; translate failures consistently.
@@ -1210,6 +1212,8 @@ class MessageBus:
                 if not isinstance(actor, str) or not actor.strip():
                     return JSONResponse({"error": "agent_id is required"}, status_code=422)
                 actor = actor.strip()
+            if "operation_key" in body or "revision" in body:
+                return JSONResponse({"error": "Use /exclusive/{review}/verdict for keyed judgments"}, status_code=409)
             verdict = body.get("verdict")
             raw_sha = body.get("sha")
             if verdict not in ("approve", "changes_requested"):

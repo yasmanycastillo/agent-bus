@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import aiosqlite
 import asyncio
+import logging
 import os
 import secrets
 import sqlite3
@@ -395,6 +396,16 @@ class Database:
             await self._migrate_runtime_registry()
             from agent_bus.core.instructions import InstructionLog
             await InstructionLog(self).ensure_schema()
+            from agent_bus.core.exclusive import SCHEMA as exclusive_schema
+            await self._connection.executescript(exclusive_schema)
+            missing, = await self._connection.execute_fetchall(
+                "SELECT count(*) FROM exclusive_missing_notices",
+            )
+            if missing[0]:
+                logging.getLogger(__name__).error(
+                    "%d exclusive notices uncertain. Inspect exclusive_missing_notices before any resend",
+                    missing[0],
+                )
             from agent_bus.core.tasks import close_approved_review
             await self._connection._execute(close_approved_review, self._connection._conn,
                                             None, datetime.now(timezone.utc).isoformat())
