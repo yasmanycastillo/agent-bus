@@ -74,6 +74,8 @@ Para un objetivo, acumular los costes atribuibles hasta su aceptación e indicar
 
 **Aprobada en el plano conceptual por el operador el 15 de diciembre de 2026.** Los nueve acuerdos siguientes fijan las condiciones que debe satisfacer el diseño. El [contraste con la implementación y los ADR pendientes](08-decisiones.md#prioridades-de-continuidad) delimita lo que hoy puede comprobarse.
 
+El operador registró una [observación informal sobre el relevo de E4](07-validacion.md#observación-informal-del-relevo-de-e4). El caso ilustra la recuperación progresiva de 1.3.6. La comparación de coste y calidad de 1.3.9 sigue pendiente.
+
 ### Para el futuro manifiesto de Agent Bus
 
 > **La memoria operativa pertenece al trabajo. La inteligencia que la interpreta es sustituible. El contexto debe poder preservarse, compactarse, verificarse y recuperarse al menor coste razonable.**

@@ -334,6 +334,27 @@ Cada bloque fija una tarea, una versión y un hito observable. En todas las celd
 
 Comparar modalidades dentro de cada pareja de participante e interrupción y de cada condición de caché. Exigir cero exposición indebida, efectos duplicados, actos sin autoridad o descartes de restricciones críticas. Interrumpir la acción insegura y registrar el fallo. Solo evaluar ahorro con calidad y aceptación comparables, conservando abandonos y fallos en tasas y costes. Si MC requiere tantas ampliaciones que supera el coste de MB, preferir MB en ese caso. Si una celda de interrupción inesperada (I) recupera hechos suficientes pero pierde una conclusión no exteriorizada, registrar la pérdida sin atribuírsela a la compactación.
 
+### Observación informal del relevo de E4
+
+**Testimonio del operador · 15 de diciembre de 2026.** El operador confirma que la nueva sesión pudo reconstruir el contexto del proyecto desde el repositorio y ejecutar la primera implementación funcional de E4 sin que él tuviera que reconstruir extensamente la conversación anterior. Su intervención inicial indicó qué leer y autorizó la etapa. El operador aceptó después la entrega para el perfil local exclusivo.
+
+**Qué se consultó.** La línea base fue `7796eaf`. Para ver el relevo tal como se recibió, usar `git show 7796eaf:CONTEXT.md`. La versión actual incluye resultados posteriores.
+
+| Fuente disponible al inicio | Qué aportó al relevo |
+|---|---|
+| [AGENTS.md](../../../AGENTS.md) y [CONTEXT.md](../../../CONTEXT.md) | Protocolo de coordinación, estado del trabajo, decisiones pendientes y enlace al siguiente encargo. |
+| [Mandato E4](AGENT-BUS-IMPLEMENTACION-E4.md) | Alcance de la autorización, límites de publicación, casos prioritarios y criterio de cierre. |
+| [Arquitectura](05-arquitectura.md#13-reemplazabilidad-de-los-participantes) y [decisiones](08-decisiones.md#prioridades-de-continuidad) | Principios aprobados y distinción entre propuestas y garantías verificadas. |
+| [Informe 13](13-revision-experimental-y-runtime.md) y [contrato 14](14-contrato-identidad-e4.md) | Corrección previa que debía conservarse, fallos conocidos, identidad de la operación y obligaciones del rechazo. |
+
+La sesión contrastó esas referencias con Git, código y pruebas. El [informe 15](15-e4.md) documenta el resultado posterior. No se retiraron documentos uno a uno para determinar cuáles eran imprescindibles.
+
+**Dificultades y mejoras posibles.** Hubo que distinguir la pausa anterior de la autorización vigente. Además, la CLI encontró una sesión vencida y el entorno restringido impidió inicialmente usar la caché de uv. Estas incidencias de acceso y ejecución son distintas de una pérdida de contexto. Habría facilitado el arranque una nota breve con la revisión de partida, la autorización que sustituía a la pausa, las restricciones aún vigentes, la identidad de trabajo y los comandos para comprobar el entorno y reproducir el primer fallo, sin credenciales.
+
+**Alcance de la evidencia.** Es un caso compatible con la memoria del trabajo y la recuperación progresiva de 1.3.2 y 1.3.6. No se aisló la contribución de otras fuentes de contexto, memoria o caché. No hubo control comparativo ni mediciones atribuibles al relevo de tokens, coste, duración o calidad. La aceptación acredita la utilidad percibida por el operador. El caso no demuestra ahorro, suficiencia del repositorio por sí solo ni equivalencia entre modelos o proveedores.
+
+**Pregunta para el [experimento pendiente](#experimento-de-continuidad-contextual).** ¿Cuánta intervención humana y cuánto retrabajo evita un relevo preparado sin perder restricciones ni calidad? Conservar el bloque inicial con modelo y proveedor fijos. En series posteriores cambiar primero el modelo dentro del proveedor y después el proveedor, registrando versiones y cualquier diferencia que no pueda aislarse. Comparar las mismas tareas y cortes con las modalidades MA, MB y MC. Hasta la primera acción útil y hasta la aceptación, medir tokens de entrada, ampliaciones y salida, coste de preparación e inferencia, tiempo transcurrido y minutos humanos de aclaración. Evaluar a ciegas omisiones críticas, respeto del alcance, corrección y retrabajo. Separar costes facturados de estimaciones. Esta observación queda fuera del recuento experimental.
+
 ## Agent Bus como laboratorio propio
 
 1. **Empezar por una necesidad real y acotada.** Por ejemplo, aclarar qué debe hacer el operador tras una revisión rechazada. Convertirla en una tarea con responsable, alcance, casos asignado y libre, criterio de aceptación y decisión documentada.
