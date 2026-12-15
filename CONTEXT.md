@@ -2,6 +2,10 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Restore checkpoint · E4 experiment
+
+[Report 17](docs/research/consolidacion/17-continuidad.md) documents the optional independent checkpoint, its 503 gate and offline operator commands. The 22 E4 tests passed. A mismatch stops HTTP work. Recovery still needs matching evidence. A crash between the fence and commit can require manual intervention. No automatic reconstruction. The unpaired profile remains vulnerable to rollback.
+
 ## Consolidation checkpoint · E4
 
 [Report 16](docs/research/consolidacion/16-consolidacion.md) records the approved local stack, closure and relay fixes, strengthened observer and typing baseline. The operator authorized commits and push to this work branch, with no merge or deployment. ADR-004 remains Proposed.

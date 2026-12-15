@@ -236,6 +236,13 @@ class MessageBus:
                 return JSONResponse({"error": str(exc)}, status_code=409)
             if request.headers.get("X-Agent-Bus-Project", self.project_id) != self.project_id:
                 return JSONResponse({"error": "Hub belongs to a different project"}, status_code=403)
+            if self.db.e4_protected:
+                from agent_bus.core.continuity import Discontinuity, verify
+                try:
+                    # Serialize with the fence update before treating a mismatch as a rollback.
+                    await self.db.transaction(lambda conn: verify(conn, self.db.e4_checkpoint))
+                except (Discontinuity, sqlite3.Error, OSError, RuntimeError):
+                    return JSONResponse({"error": "E4 continuity unavailable. Reconcile offline."}, status_code=503)
             path = request.url.path
             if path in ("/health", "/room", "/console") or path.startswith("/console/static/"):
                 return await call_next(request)

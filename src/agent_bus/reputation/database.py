@@ -261,6 +261,9 @@ class Database:
         self._connect_path = self.db_path
         self._expected_identity: tuple[int, int] | None = None
         self._initialize_lock = asyncio.Lock()
+        checkpoint = os.environ.get("AGENT_BUS_E4_WITNESS")
+        self.e4_checkpoint = Path(checkpoint) if checkpoint else None
+        self.e4_protected = self.e4_checkpoint is not None
 
     @staticmethod
     def _open_parent_directory(parent: Path) -> int:
@@ -399,6 +402,10 @@ class Database:
             await InstructionLog(self).ensure_schema()
             from agent_bus.core.exclusive import SCHEMA as exclusive_schema
             await self._connection.executescript(exclusive_schema)
+            paired, = await self._connection.execute_fetchall(
+                "SELECT EXISTS (SELECT 1 FROM exclusive_pairing)",
+            )
+            self.e4_protected = bool(paired[0]) or self.e4_checkpoint is not None
             missing, = await self._connection.execute_fetchall(
                 "SELECT count(*) FROM exclusive_missing_notices",
             )

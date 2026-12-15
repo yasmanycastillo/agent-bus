@@ -1,0 +1,39 @@
+{
+  "base": "69be499",
+  "command": "pytest -qs tests/integration/test_e4.py -k checkpoint",
+  "results": [
+    {
+      "rollback": 503,
+      "missing_consequence": 503,
+      "ordinary_restart": 200,
+      "hold": 503,
+      "verified_resume": 200
+    },
+    {
+      "cut": "INSERT INTO audit_log",
+      "decisions": 0,
+      "health": 200,
+      "recovery_ms": 60.19
+    },
+    {
+      "cut": "COMMIT",
+      "decisions": 0,
+      "health": 503,
+      "recovery_ms": 57.58
+    },
+    {
+      "cut": "after",
+      "decisions": 1,
+      "health": 200,
+      "recovery_ms": 64.98
+    }
+  ],
+  "tests": "5 passed",
+  "evidence_failures": [
+    "missing",
+    "corrupt",
+    "empty object",
+    "unset environment"
+  ],
+  "expected_denial": 503
+}

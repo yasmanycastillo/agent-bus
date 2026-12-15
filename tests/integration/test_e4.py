@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 
 import httpx
 import pytest
@@ -30,6 +30,7 @@ def auth(session):
 @pytest.fixture
 async def project(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENT_BUS_ALLOW_UNSIGNED", "0")
+    monkeypatch.delenv("AGENT_BUS_E4_WITNESS", raising=False)
     db = Database(str(tmp_path / "bus.db"))
     await db.initialize()
     bus = MessageBus(
@@ -413,8 +414,12 @@ def crash_server():
 
     async def instrument(db, action, *, write=True):
         def run(conn):
+            deciding = False
+
             def trace(sql):
-                if cut and " ".join(sql.split()).startswith(cut):
+                nonlocal deciding
+                deciding |= sql.strip().startswith("INSERT INTO exclusive_decisions")
+                if deciding and cut and " ".join(sql.split()).startswith(cut):
                     os._exit(71)
 
             conn.set_trace_callback(trace)
@@ -812,3 +817,165 @@ async def test_observer_rejects_missing_obligation_in_receipt(project):
         db.execute("UPDATE exclusive_decisions SET receipt=json_set(receipt,'$.message_id',NULL)")
     with pytest.raises(AssertionError):
         observe(bus.db.db_path, review)
+
+
+def backup(source, target):
+    with sqlite3.connect(source) as src, sqlite3.connect(target) as dst:
+        src.backup(dst)
+
+
+@asynccontextmanager
+async def reboot(path):
+    db = Database(str(path), project_id="demo")
+    await db.initialize()
+    try:
+        bus = MessageBus(
+            db, AgentRegistry(), InboxManager(db), project_id="demo", project_root=path.parent
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=bus.app), base_url="http://test"
+        ) as client:
+            yield client
+    finally:
+        await db.close()
+
+
+async def protected(project, tmp_path, monkeypatch):
+    from agent_bus.core.continuity import administer
+
+    bus, client, users = project
+    review, impl = await prepare(client, users)
+    body = await intent(client, review)
+    path = Path(bus.db.db_path)
+    await bus.db.close()
+    folder = tmp_path / "independent"
+    folder.mkdir(mode=0o700)
+    witness = folder / "checkpoint"
+    administer(path, witness, "enroll")
+    monkeypatch.setenv("AGENT_BUS_E4_WITNESS", str(witness))
+    return path, witness, review, impl, body, users
+
+
+async def test_checkpoint_restore(project, tmp_path, monkeypatch):
+    from agent_bus.core.continuity import administer, Discontinuity
+
+    path, witness, review, impl, body, users = await protected(project, tmp_path, monkeypatch)
+    url = f"/exclusive/{review}/verdict"
+    old = tmp_path / "before.db"
+    backup(path, old)
+    async with reboot(path) as client:
+        (await client.post(url, headers=auth(users["bob"]), json=body)).raise_for_status()
+    intact = tmp_path / "good.db"
+    backup(path, intact)
+    partial = tmp_path / "partial.db"
+    backup(path, partial)
+    with sqlite3.connect(partial) as conn:
+        conn.execute("DELETE FROM inbox WHERE json_extract(body,'$.verdict')='changes_requested'")
+    # Keep the admin and remove all sender information available to the new client.
+    del users["bob"]
+    for restored in (old, partial):
+        async with reboot(restored) as client:
+            assert (await client.get("/health")).status_code == 503
+            assert (
+                await client.post(
+                    url,
+                    headers=auth(users["lead"]),
+                    json=dict(body, verdict="approve", operation_key="conflict"),
+                )
+            ).status_code == 503
+            assert (
+                await client.post(f"/tasks/{impl}/integrated", headers=auth(users["lead"]), json={})
+            ).status_code == 503
+    assert observe(old, review) == (0, 0)
+    async with reboot(path) as client:
+        assert (await client.get("/health")).status_code == 200
+    administer(path, witness, "hold")
+    with pytest.raises(Discontinuity):
+        administer(old, witness, "resume")
+    async with reboot(intact) as client:
+        assert (await client.get("/health")).status_code == 503
+        assert (
+            await client.post("/exclusive/resume", headers=auth(users["lead"]))
+        ).status_code == 503
+    administer(intact, witness, "resume")
+    async with reboot(intact) as client:
+        assert (await client.get("/health")).status_code == 200
+        await deliver(client, users, impl, "after-hold")
+        assert (await client.get(f"/exclusive/{review}", headers=auth(users["lead"]))).json()[
+            "revision"
+        ] != body["revision"]
+    print(
+        json.dumps(
+            dict(
+                rollback=503,
+                missing_consequence=503,
+                ordinary_restart=200,
+                hold=503,
+                verified_resume=200,
+            )
+        )
+    )
+
+
+async def test_checkpoint_evidence_loss(project, tmp_path, monkeypatch):
+    path, witness, review, impl, body, users = await protected(project, tmp_path, monkeypatch)
+    saved = witness.read_bytes()
+    for invalid in (None, b"corrupt", b"{}"):
+        if invalid is None:
+            witness.unlink()
+        else:
+            witness.write_bytes(invalid)
+        async with reboot(path) as client:
+            assert (
+                await client.post(
+                    f"/exclusive/{review}/verdict", headers=auth(users["bob"]), json=body
+                )
+            ).status_code == 503
+    witness.write_bytes(saved)
+    monkeypatch.delenv("AGENT_BUS_E4_WITNESS")
+    async with reboot(path) as client:
+        assert (await client.get("/health")).status_code == 503
+    assert observe(path, review) == (0, 0)
+
+
+@pytest.mark.parametrize("cut", ["INSERT INTO audit_log", "COMMIT", "after"])
+async def test_checkpoint_crashes(project, tmp_path, monkeypatch, allowed_test_ports, cut):
+    path, witness, review, impl, body, users = await protected(project, tmp_path, monkeypatch)
+    env = dict(
+        os.environ,
+        AGENT_BUS_PROJECT_ID="demo",
+        AGENT_BUS_DATABASE_PATH=str(path),
+        PYTHONPATH=str(Path(__file__).resolve().parents[2] / "src"),
+    )
+    before = witness.read_bytes()
+    with server(env, allowed_test_ports, cut) as (child, url, _):
+        async with httpx.AsyncClient(base_url=url, trust_env=False) as client:
+            with pytest.raises(httpx.TransportError):
+                await client.post(
+                    f"/exclusive/{review}/verdict", headers=auth(users["bob"]), json=body
+                )
+            assert child.wait(5) == (72 if cut == "after" else 71)
+    assert (witness.read_bytes() == before) == (cut == "INSERT INTO audit_log")
+    count = int(cut == "after")
+    assert observe(path, review) == (count, count)
+    start = time.perf_counter()
+    async with reboot(path) as client:
+        status = (await client.get("/health")).status_code
+        assert status == (503 if cut == "COMMIT" else 200)
+        if count:
+            reply = await client.post(
+                f"/exclusive/{review}/lookup",
+                headers=auth(users["lead"]),
+                json={"operation_key": body["operation_key"]},
+            )
+            assert reply.raise_for_status().json()["current"]["notice"] == "deposited"
+        print(
+            json.dumps(
+                dict(
+                    cut=cut,
+                    decisions=count,
+                    health=status,
+                    recovery_ms=round((time.perf_counter() - start) * 1000, 2),
+                )
+            )
+        )

@@ -13,6 +13,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from agent_bus.core import continuity
 from agent_bus.core.tasks import REVIEW_WAIT
 from agent_bus.security import Principal
 from agent_bus.types import Envelope, MessageType
@@ -23,6 +24,9 @@ if TYPE_CHECKING:
 # Install after the legacy migrations. Guard shared writes even from older clients.
 SCHEMA = """
 BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS exclusive_pairing(
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), pairing TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS exclusive_attempt_task ON runtime_attempts(task_id)
  WHERE state='completed' AND candidate_sha IS NOT NULL;
 CREATE TABLE IF NOT EXISTS exclusive_mandates (
@@ -234,6 +238,12 @@ def _resolve(
 
 
 def setup_exclusive_routes(bus: MessageBus) -> None:
+    @bus.app.exception_handler(continuity.Discontinuity)
+    async def discontinuity(request: Request, exc: continuity.Discontinuity) -> JSONResponse:
+        return JSONResponse(
+            {"error": "E4 continuity unavailable. Reconcile offline."}, status_code=503
+        )
+
     @bus.app.exception_handler(sqlite3.OperationalError)
     async def busy(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
         if getattr(exc, "sqlite_errorcode", 0) & 255 not in (
@@ -306,7 +316,12 @@ def setup_exclusive_routes(bus: MessageBus) -> None:
                 )
             if isinstance(body, Judgment):
                 if not decision:
+                    if bus.db.e4_protected:
+                        continuity.verify(conn, bus.db.e4_checkpoint)
                     _resolve(bus, conn, actor, row, body)
+                    if bus.db.e4_protected:
+                        assert bus.db.e4_checkpoint is not None
+                        continuity.advance(conn, bus.db.e4_checkpoint)
                     decision = saved()
                 elif decision["content"] != body.model_dump_json():
                     raise HTTPException(409, "Operation content changed")
