@@ -2,6 +2,10 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Git checkpoint · E4 investigation
+
+[Report 19](docs/research/consolidacion/19-git.md) and the disposable Git test reproduce the missing workflow approval and the direct integrator HTTP 409. Recording a technical evaluation against a separate integration task returns 200 but does not authorize publication. Next proposed increment is a verification-only path linking the exact E4 resolution, candidate and target to an integration task. No publication or merge was enabled. ADR-004 remains Proposed. Architecture sections 3–6 await operator review.
+
 ## Load checkpoint · E4
 
 [Report 18](docs/research/consolidacion/18-carga.md) covers 62 local ASGI runs at 1–32 clients. No final errors. With eight clients in the sustained mixed run, the experimental fence reduced throughput from 351 to 71 requests/s. Keep it opt-in. Measure incremental verification before reconsidering the local stack.

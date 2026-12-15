@@ -1,0 +1,16 @@
+{
+  "base": "3d80bdb",
+  "command": "pytest -qs tests/integration/test_e4.py -k git_boundary",
+  "result": {
+    "target_before": "b2b8455b868c6b1ce009d9b7824ed64b048741f4",
+    "rejected": "e9a843e6ce45cc8c43847b5133e743dca0bbe765",
+    "approved": "d78fa893cd90c4ed3cdb8d66d3920fe3ae3c940f",
+    "head_after_drift": "779985b59975a55c2674d5bb3eaf0d7ed481d633",
+    "target_after": "b2b8455b868c6b1ce009d9b7824ed64b048741f4",
+    "gatekeeper": "approve",
+    "workflow_gap": "independent review is missing",
+    "implementation_http": 409,
+    "integration_http": 200,
+    "published": false
+  }
+}

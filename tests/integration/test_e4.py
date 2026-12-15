@@ -50,7 +50,7 @@ async def project(tmp_path, monkeypatch):
             await db.close()
 
 
-async def prepare(client, users, *, exclusive=True):
+async def prepare(client, users, *, exclusive=True, first_sha=SHA):
     result = await client.post(
         "/instructions",
         json={
@@ -82,7 +82,7 @@ async def prepare(client, users, *, exclusive=True):
         (
             await client.post(f"/exclusive/{review}/mandate", json={"implementation": impl})
         ).raise_for_status()
-    await deliver(client, users, impl, "first")
+    await deliver(client, users, impl, "first", first_sha)
     return review, impl
 
 
@@ -979,3 +979,148 @@ async def test_checkpoint_crashes(project, tmp_path, monkeypatch, allowed_test_p
                 )
             )
         )
+
+
+async def test_git_boundary(project, tmp_path, monkeypatch):
+    """Use real commits, product gates and HTTP. Never publish a ref or invoke merge."""
+    from agent_bus.worker.gatekeeper import ReviewRequest
+    from agent_bus.worker.integrator import BranchIntegrator
+    from agent_bus.workflows.runner import _independent_review_gap
+
+    bus, client, users = project
+    for name in tuple(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    main = tmp_path / "target"
+    main.mkdir()
+    candidate = tmp_path / "candidate"
+
+    def git(directory, *args):
+        return subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=E4",
+                "-c",
+                "user.email=e4@example.invalid",
+                "-c",
+                "core.hooksPath=" + os.devnull,
+                *args,
+            ],
+            cwd=directory,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    git(main, "init", "-b", "main")
+    git(main, "commit", "--allow-empty", "-m", "baseline")
+    target = git(main, "rev-parse", "HEAD")
+    git(main, "worktree", "add", "-b", "candidate", str(candidate))
+
+    def submit(expression):
+        (candidate / "odoo_demo.py").write_text(
+            "def subtotal(value):\n    return " + expression + "\n"
+        )
+        git(candidate, "add", "odoo_demo.py")
+        git(candidate, "commit", "-m", "synthetic rounding")
+        return git(candidate, "rev-parse", "HEAD")
+
+    def probe():
+        return subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                "from odoo_demo import subtotal; assert subtotal(1.234)==1.23",
+            ],
+            cwd=candidate,
+            capture_output=True,
+        ).returncode
+
+    first = submit("value")
+    assert probe() != 0
+    review, impl = await prepare(client, users, first_sha=first)
+
+    async def decide(key, verdict):
+        body = await intent(client, review, key, verdict)
+        reply = await client.post(
+            f"/exclusive/{review}/verdict", headers=auth(users["bob"]), json=body
+        )
+        return reply.raise_for_status().json()["receipt"]
+
+    assert (await decide("reject", "changes_requested"))["sha"] == first
+    second = submit("round(value, 2)")
+    assert probe() == 0
+    await deliver(client, users, impl, "corrected", second)
+    receipt = await decide("accept-candidate", "approve")
+    assert receipt["sha"] == second
+    await bus.tasks.create("integration", "Integrate", depends_on=[review])
+    gap = await _independent_review_gap(bus, "integration", impl, second)
+    assert gap == "independent review is missing"
+    seen = []
+
+    async def record(response):
+        seen.append(response.status_code)
+
+    @asynccontextmanager
+    async def factory(timeout):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=bus.app),
+            base_url="http://test",
+            headers=auth(users["lead"]),
+            timeout=timeout,
+            event_hooks={"response": [record]},
+        ) as transport:
+            yield transport
+
+    integrator = BranchIntegrator(
+        main, agent_id="lead", bus_url="http://127.0.0.1", client_factory=factory
+    )
+    assert await integrator._preflight(candidate, "candidate", "main") is None
+    snapshot = await integrator._snapshot(candidate, "candidate", "main")
+    assert snapshot == {"sha": second, "target_sha": target}
+    assert not await integrator._candidate_is_merged(second, "main")
+    decision = integrator.gatekeeper.evaluate(
+        ReviewRequest(
+            task_id=impl,
+            sha=second,
+            diff=git(main, "diff", target, second),
+            test_passed=True,
+            reviewer_agent_id="lead",
+        )
+    )
+    assert decision.verdict.value == "approve"
+    assert await integrator._record_review(decision) is None
+    assert seen == [409]
+    # A dedicated integration task accepts technical evidence, but does not prove a human approval.
+    technical = await integrator._record_review(
+        decision.model_copy(update={"task_id": "integration"})
+    )
+    assert technical and technical.sha == second and seen == [409, 200]
+    assert await _independent_review_gap(bus, "integration", impl, second) == gap
+    moved = submit("round(value, 3)")
+    assert (
+        (await integrator._snapshot(candidate, "candidate", "main"))["sha"]
+        == moved
+        != receipt["sha"]
+    )
+    assert git(main, "rev-parse", "HEAD") == target and not git(main, "remote")
+    print(
+        json.dumps(
+            dict(
+                target_before=target,
+                rejected=first,
+                approved=second,
+                head_after_drift=moved,
+                target_after=git(main, "rev-parse", "HEAD"),
+                gatekeeper=decision.verdict.value,
+                workflow_gap=gap,
+                implementation_http=seen[0],
+                integration_http=seen[1],
+                published=False,
+            )
+        )
+    )
