@@ -705,6 +705,22 @@ Son capacidades que pueden combinarse por afirmación. Cada registro conserva el
 
 > Antes de producir un efecto, debemos conocer cómo reconocerlo y qué hacer si perdemos la certeza de haberlo producido.
 
+> Una intención debe poder sobrevivir a los agentes, las sesiones, los intentos y los mecanismos empleados para realizarla.
+
+> Repetir una solicitud no debe multiplicar sus consecuencias. Una nueva consecuencia debe corresponder a una intención legítima y autorizada.
+
+> La incertidumbre también es información. Perderla puede ser tan peligroso como perder el resultado.
+
+> Toda garantía de recuperación debe declarar desde qué momento existe, quién la sostiene y frente a qué pérdidas permanece válida.
+
+> Recordar una decisión implica también poder determinar si se cumplieron las consecuencias que le correspondían.
+
+> La responsabilidad puede transferirse. La identidad, la autoría y el juicio personal permanecen atribuibles a quien los originó.
+
+> Toda resolución debe poder explicar qué autoridad la amparó, qué evidencias y dictámenes consideró y qué procedimiento permitió adoptarla.
+
+> La concurrencia protege la consistencia de las decisiones. La gobernanza determina su legitimidad.
+
 Siguen pendientes los [escenarios materiales](08-decisiones.md#escenarios-para-workspace-y-git), la automatización de bifurcaciones y la medición del [coste de aislamiento](09-investigacion-persistencia.md#economía-del-aislamiento).
 
 #### Revisión transversal de 2.4

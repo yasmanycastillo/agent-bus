@@ -2,6 +2,12 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Next session · E4 implementation
+
+**Primary instruction for the new development session** — Read [AGENT-BUS-IMPLEMENTACION-E4.md](docs/research/consolidacion/AGENT-BUS-IMPLEMENTACION-E4.md) in full before acting. The operator reserved its execution exclusively for the new session. This handoff includes the approved work from report 13 and the contractual decisions. E4 implementation, instrumentation and demonstration have not started.
+
+The mandate lifts the previous pause only within its stated E4 scope. Capture the actual local baseline and pending diff first. Preserve the prior runtime fix and historical evidence. Keep ADR-004 Proposed. The authorization to commit and push this handoff does not extend to the new session.
+
 ## Architecture checkpoint · 2026-12-15
 
 The operator approved [sections 1 and 2 through 2.7](docs/research/consolidacion/05-arquitectura.md) at the conceptual level. Objective, Task and Attempt identify the desired outcome, delegated responsibility and execution respectively. Operational memory belongs to the work. Continuity across agents, sessions, clients and runtimes is a design goal under evaluation. Guarantees depend on the evidence and control available for each action.
@@ -14,7 +20,19 @@ Under [decision 2.7](docs/research/consolidacion/10-urdivo.md), Urdivo may issue
 - E4 rejected replay against a later SHA. Repeating an approval for the same SHA created another review and audit record even within one session. Keyed handoffs behave differently across sessions.
 - E3 duplicated an external effect after source restoration and explicit resubmission. Successful processes without Git HEAD also raised TypeError in `ExternalCommandRuntime.wait`, leaving attempts started.
 
-**Resume here** — Review [the evidence and priorities](docs/research/consolidacion/12-resultados-experimentales.md#prioridades-para-la-revisión-del-operador) with the operator. Decide which contract or defect to investigate first. Do not begin product fixes, expand the experiments, integrate Urdivo or proceed to sections 3–6 without the next decision. [ADR-002 through ADR-005](docs/research/consolidacion/08-decisiones.md) remain proposed. The 36 selected ordinary tests passed before and after. Collection was unchanged at 1,556 tests. The full suite was not run.
+**Local iteration 13** — The operator accepted 12 as characterization and authorized a revised evaluator followed by a narrowly scoped fix in ExternalCommandRuntime.wait. [Report 13](docs/research/consolidacion/13-revision-experimental-y-runtime.md), [new traces](docs/research/consolidacion/13-evidencia.json) and [paired classifications](docs/research/consolidacion/13-comparacion.json) preserve the original evidence. The evaluator now separates control detection, historical comparison and architectural guarantees. Absence of a write by the former participant cannot establish exclusion. Aggregate receipts cannot prove attribution or repair.
+
+The two no-HEAD regressions failed before the fix. All seven targeted cases passed after it. Successful processes without HEAD now complete without a candidate or review. Across 111 fresh observations the 39 former exceptions became completed outcomes. The destination journal was unchanged, including duplicates in 15 of 33 ordinary E3 observations. An unchanged HEAD can still be exported. Process completion alone cannot establish an external effect.
+
+The ordinary suite passed with 1,562 passed, one skipped and two deprecation warnings. All 21 separate evaluator tests passed. The architectural evaluator still exits 1 on both datasets because guarantees remain unmet or inconclusive.
+
+**Current checkpoint** — The operator approved phases A and B of report 13 with their documented limits. Independent counts from each E3 dataset confirm 39 intentions, 60 effects and 21 excess effects across 33 ordinary observations, excluding the deliberate simultaneous control. Process exit, Git inspection, candidate and external confirmation remain independent. Finalization after a separate Git inspection failure remains open.
+
+**Contract reference** — See [14 · ADR-004 proposal for E4](docs/research/consolidacion/14-contrato-identidad-e4.md). The operator provisionally selected C, stable identity with custody by the sender before transmission. Use D only for explicit advance coordination, independent discovery or additional recovery needs. Agent Bus governs commitments within its remit. Each recovery guarantee specifies when it begins, who sustains it and which losses it covers. Distinguish idempotency, concurrency and recovery of consequences. The persisted rejection and interrupted reopening scenario is a static risk awaiting reproduction.
+
+The operator conceptually approved exclusivity by decision scope (including whole-task exclusivity), separate opinions, binding resolutions and consequences with their evidence, and ordinary successor rights under project policy subject to eligibility and independence. Arrival order can decide only where the mandate permits it. Preserve dissent, original authorship and historical policy. Reassess each pending action under current authority.
+
+The operator approved all five proposals for rejection and alternative C for recoverable obligations. Distinguish rejection, correction, suspension and abandonment. Enforce protection from the effective decision, detect neglected obligations without the sender, and recheck authority, need, applicability and safety before repair. Preserve later progress. Assess recovery and containment separately. The 24-scenario matrix has undergone documentary review only. [ADR-002 through ADR-005](docs/research/consolidacion/08-decisiones.md) remain proposed.
 
 ## Language
 

@@ -28,8 +28,8 @@ class ExternalCommandRuntime:
     """Run one argv in a workspace the caller created and will delete.
 
     The child environment drops AGENT_BUS variables. The command cannot mark the
-    bus task done. A successful run exports HEAD as the candidate SHA and records
-    a review whose evidence names this attempt.
+    bus task done. When HEAD is available a successful run exports it as
+    the candidate SHA and records a review identifying this attempt.
     """
 
     def __init__(self, db: Database, command: list[str]) -> None:
@@ -89,7 +89,7 @@ class ExternalCommandRuntime:
             await self.complete(session, RuntimeResult("failed", log_refs=(f"stderr:{len(stderr or b'')}",)))
             return await self.status(session)
         sha = await self._head(session.workspace_ref or "")
-        diff = await self._diff(session.workspace_ref or "", sha)
+        diff = await self._diff(session.workspace_ref or "", sha) if sha else ""
         await self.complete(session, RuntimeResult("completed", sha, (f"attempt:{session.attempt_id}",)))
         if sha:
             decision = CodeReviewGatekeeper().evaluate(ReviewRequest(
