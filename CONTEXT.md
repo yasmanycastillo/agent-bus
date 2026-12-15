@@ -2,6 +2,14 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Human block closed · H23
+
+[24](docs/research/consolidacion/24-humano.md) records operator acceptance of all three first deliveries. Timing includes guided inspection. No economic conclusion. The earlier preparation entry is historical. Next, compare direct workspaces in B2 and C2.
+
+## Human pilot preparation · H23
+
+[Operator guide 23](docs/research/consolidacion/23-operador.md) describes the separate guided variant of protocol 22. Six independent clean copies prepared outside the source checkout. No live model calls or human run started. Operator starts ordinary A personally. Next, define the guide variables and run `piloto23 status` from its dev worktree. Do not run simulate. B and C1 await review of A. C1 records human-mediated decisions. C2 reached G over loopback HTTP with three test credentials only. Direct model participation and economics remain unproven. 65 preparation, E4 and historical evaluator tests passed. No core changes, publication or automatic acceptance. ADR-004 remains Proposed.
+
 ## Comparative pilot checkpoint · synthetic only
 
 [22](docs/research/consolidacion/22-piloto.md) records six scripted runs with clean targets, two recovered G reports and no human or billing inference. E43 and real Odoo remain unconfirmed. Reproduce the summary with `uv run python experiments/architecture/pilot_summary.py docs/research/consolidacion/22-corridas.jsonl`. Next, run the guided human block. The operator’s earlier cross-session observation (1.3) remains informal. No cross-provider experiment. ADR-004 Proposed, sections 3–6 pending.

@@ -65,7 +65,11 @@ def git(root: Path, *args: str) -> str:
 
 
 def save(path: Path, data: Data) -> None:
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        json.dump(data, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
 
 
 def init(root: Path) -> None:
@@ -170,9 +174,12 @@ async def coordinate(folder: Path, d: Data, action: str) -> None:
                 objective = await post(
                     "/instructions",
                     dict(
-                        instruction="Synthetic decimal rounding",
+                        instruction=d.get("objective", "Synthetic decimal rounding"),
                         confirmed=True,
-                        agents=[dict(agent_id=a, provider="codex") for a in ("dev", "bob")],
+                        agents=[
+                            dict(agent_id=a, provider=d.get("roster", {}).get(a, "codex"))
+                            for a in ("dev", "bob")
+                        ],
                     ),
                 )
                 url = "/instructions/" + objective["instruction_id"] + "/assignments"
@@ -188,6 +195,18 @@ async def coordinate(folder: Path, d: Data, action: str) -> None:
                     dict(implementation=i, candidate="topic", target="main"),
                 )
                 d.update(i=i, r=r, g=g["integration"])
+                if "contract" in d:
+                    # The assignment and bind APIs lack criteria fields. Seed only this disposable fixture.
+                    await db.conn.executemany(
+                        "UPDATE tasks SET acceptance_criteria=? WHERE task_id=?",
+                        [(json.dumps(d["contract"]), task) for task in (i, r, d["g"])],
+                    )
+                    await db.conn.commit()
+                    d["instruction_id"] = objective["instruction_id"]
+            elif action == "lookup":
+                d["observed"] = await post(
+                    "/verification/" + d["g"] + "/lookup", dict(operation_key="check")
+                )
             elif action == "deliver":
                 await post(
                     "/coordination/handoff",
@@ -218,12 +237,26 @@ async def coordinate(folder: Path, d: Data, action: str) -> None:
                             sha=state["sha"],
                             operation_key="judge" + str(len(d["deliveries"])),
                             author="bob",
-                            reason="Pilot review",
+                            reason=d["reviews"][-1]["reason"] if "reviews" in d else "Pilot review",
                             verdict="approve" if action == "approve" else "changes_requested",
                         ),
                         "bob",
                     )
                 )["receipt"]
+                if "reviews" in d:
+                    d["reviews"][-1]["receipt"] = {
+                        k: receipt[k]
+                        for k in (
+                            "resolution_id",
+                            "implementation",
+                            "review",
+                            "revision",
+                            "sha",
+                            "verdict",
+                            "author",
+                            "reason",
+                        )
+                    }
                 if action == "approve":
                     check = {k: receipt[k] for k in ("revision", "resolution_id", "sha")}
                     check.update(base=d["base"], operation_key="check")
@@ -231,8 +264,10 @@ async def coordinate(folder: Path, d: Data, action: str) -> None:
                     result = await post(url + "/prepare", check)
                     recovered = await post(url + "/lookup", dict(operation_key="check"))
                     assert result["result"] == recovered["result"] and recovered["current"]
+                    if "contract" in d:
+                        d["evidence"] = recovered
                     d["verification"] = dict(
-                        tree=result["result"]["tree"],
+                        tree=result["result"].get("tree"),
                         status=result["result"]["status"],
                         resolution=receipt["resolution_id"],
                         published=result["result"]["published_sha"],
