@@ -2,6 +2,10 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Load checkpoint · E4
+
+[Report 18](docs/research/consolidacion/18-carga.md) covers 62 local ASGI runs at 1–32 clients. No final errors. With eight clients in the sustained mixed run, the experimental fence reduced throughput from 351 to 71 requests/s. Keep it opt-in. Measure incremental verification before reconsidering the local stack.
+
 ## Restore checkpoint · E4 experiment
 
 [Report 17](docs/research/consolidacion/17-continuidad.md) documents the optional independent checkpoint, its 503 gate and offline operator commands. The 22 E4 tests passed. A mismatch stops HTTP work. Recovery still needs matching evidence. A crash between the fence and commit can require manual intervention. No automatic reconstruction. The unpaired profile remains vulnerable to rollback.
