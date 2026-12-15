@@ -2,6 +2,22 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Comparative pilot checkpoint · synthetic only
+
+[22](docs/research/consolidacion/22-piloto.md) records six scripted runs with clean targets, two recovered G reports and no human or billing inference. E43 and real Odoo remain unconfirmed. Reproduce the summary with `uv run python experiments/architecture/pilot_summary.py docs/research/consolidacion/22-corridas.jsonl`. Next, run the guided human block. The operator’s earlier cross-session observation (1.3) remains informal. No cross-provider experiment. ADR-004 Proposed, sections 3–6 pending.
+
+## Continuity checkpoint · G
+
+[20](docs/research/consolidacion/20-git.md) covers verification without publication. Full suite 1603 passed, one skipped. [21](docs/research/consolidacion/21-continuidad.md) separates witness costs. Keep protection opt-in. Next, run the synthetic A/B/C protocol in a fresh directory with `uv run python experiments/architecture/pilot.py --help`.
+
+## Verification checkpoint · local E4
+
+The coordinator can bind G and recover a tested tree without publishing. The first 17 verification cases passed, including the CLI process cuts. Repeat with `uv run pytest -qs tests/integration/test_e4.py -k verification`. Next, characterize the optional witness and run the synthetic pilot.
+
+## Git verification · baseline d15aac1
+
+[Current mandate](docs/research/consolidacion/AGENT-BUS-E4-GIT-Y-PILOTO-COMPARATIVO.md). Reproduced missing independent review on the remote work branch with `uv run pytest -qs tests/integration/test_e4.py -k git_boundary`. Next, bind a verification-only integration task. No publication or automatic acceptance.
+
 ## Git checkpoint · E4 investigation
 
 [Report 19](docs/research/consolidacion/19-git.md) and the disposable Git test reproduce the missing workflow approval and the direct integrator HTTP 409. Recording a technical evaluation against a separate integration task returns 200 but does not authorize publication. Next proposed increment is a verification-only path linking the exact E4 resolution, candidate and target to an integration task. No publication or merge was enabled. ADR-004 remains Proposed. Architecture sections 3–6 await operator review.
