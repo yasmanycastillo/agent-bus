@@ -36,6 +36,30 @@ Guardar un expediente grande, localizar una prueba y preparar una entrada breve 
 
 Usar el [relevo Odoo](07-validacion.md#relevo-de-claude-a-codex-en-odoo) y dos estrategias que divergen desde el mismo corte. Comprobar aplicabilidad, integridad y permisos antes de reutilizar contenido inmutable. Alterar una copia, retirar una referencia y perder una capa de origen. Descartar ahorros que introduzcan interferencia, revelen materiales privados, impidan detectar una restauración incompleta o incumplan la recuperación requerida. Evaluar por separado código, datos y filestore. Una comparación de espacio no demuestra coherencia entre recursos. Sin selección tecnológica.
 
+**Medición del [ensayo de aislamiento](07-validacion.md#variantes-del-relevo).** Comparar la misma tarea y base con uno y varios participantes. Repetir con y sin reutilización autorizada. Informar por estrategia, fase y participante, incluidos fallos.
+
+| Métrica | Medición propuesta |
+|---|---|
+| Almacenamiento incremental | Bytes físicos adicionales al incorporar cada participante y tras sus escrituras. Separar base común, copias privadas y espacio retenido al terminar. |
+| Preparación | Tiempo hasta disponer de materiales y entorno comprobados. Separar espera de reserva de trabajo efectivo. |
+| Recursos adicionales | Segundos de CPU, memoria máxima, bytes de lectura, escritura y transferencia frente al control comparable. |
+| Reutilización | Bytes lógicos reutilizados sobre materiales elegibles y ahorro físico observado. Contar la base compartida una sola vez. |
+| Esperas | Tiempo bloqueado por reservas por participante, frecuencia de espera y efecto sobre la duración total. |
+| Conflictos | Casos por operaciones concurrentes comparables, separados por ámbito, prevención, detección y efectos que escaparon al control. |
+| Retrabajo | Cambios rehechos, pruebas repetidas, minutos humanos, tokens y coste para obtener un candidato verificable. Separar repeticiones previstas de trabajo perdido por interferencia. |
+
+Comparar costes únicamente bajo garantías equivalentes. Una estrategia barata que incumple el aislamiento requerido se registra como fallo. Si la infraestructura no permite atribuir una métrica, conservar el dato agregado e indicar la limitación.
+
+## Coste de conservar una aceptación
+
+**Investigación futura de 2.4.7.** Usar la [auditoría tras retirar materiales](07-validacion.md#auditoría-tras-retirar-materiales). Comparar conservación completa, caducidad por edad y retención según garantías sobre una misma carga sintética. Variar años simulados de actividad, participantes, tamaño de artefacto, duplicación, reutilización entre objetivos, frecuencia de auditoría y caducidad de fuentes. Separar materiales únicos, copias regenerables, informes, registros de decisión, índices y respaldos.
+
+Medir bytes físicos y crecimiento por aceptación y periodo, coste de mantener referencias e índices, tiempo y coste de consulta, reexamen, restauración, repetición y eliminación comprobada. Contar también decisiones que ya no se pueden explicar, pruebas inaccesibles, objetos huérfanos y retiradas que dañan otro trabajo. Comparar el coste acumulado por aceptación que aún satisface sus compromisos, informando también el total de aceptaciones y pérdidas. Si dos políticas prometen garantías distintas, presentar el coste de cada garantía por separado. Ninguna cifra de antigüedad ni tecnología queda seleccionada.
+
+Medir almacenamiento lógico por objetivo y físico incremental al incorporar otro consumidor, sin cargar varias veces la misma copia. Informar redundancia, proporción de materiales reutilizados y restauraciones satisfactorias sobre intentos por propósito. Estimar el valor neto del conocimiento reutilizado comparando trabajo evitado con el coste de selección editorial, custodia, revalidación y adaptación. Declarar incertidumbre y evitar contar dos veces el mismo ahorro.
+
+Contrastar conservar, archivar y reconstruir a igualdad de garantías. Incluir frecuencia de uso, cómputo, transferencia, demora y coste de recuperaciones fallidas durante todo el ciclo de vida. Identificar cuándo conservar sale más barato que reconstruir. Excluir opciones que incumplan obligaciones aunque parezcan más económicas.
+
 ## Formatos y tecnologías por evaluar en su ámbito
 
 Las filas son preguntas para una evaluación posterior. No se asume compatibilidad, rendimiento ni disponibilidad de ninguna extensión en el entorno del proyecto.

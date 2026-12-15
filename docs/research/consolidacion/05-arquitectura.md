@@ -1,6 +1,6 @@
 # Agent Bus · Fundamentos y continuidad del trabajo
 
-**Revisión del operador · 15 de diciembre de 2026.** El operador aprobó las decisiones conceptuales 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 2.4.1 y 2.4.2 con las precisiones recogidas aquí. El resto del documento desarrolla propuestas. La aprobación conceptual no autoriza implementación ni adopta los [ADR pendientes](08-decisiones.md). Para comprobar el comportamiento actual véanse el [inventario](01-estado.md) y las [garantías por ruta](06-garantias.md).
+**Revisión del operador · 15 de diciembre de 2026.** El operador aprobó las decisiones conceptuales 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 2.4.1, 2.4.2, 2.4.3 y 2.4.4 con las precisiones recogidas aquí. La decisión 2.4.5 se consolida por aplicación de los principios acordados. El operador aprobó la alternativa B de 2.4.6 y la C de 2.4.7, 2.4.8, 2.5, 2.6 y 2.7. El punto 2 queda cerrado conceptualmente. El [plan experimental](11-plan-experimental.md) fue aprobado y ejecutado. Los [resultados](12-resultados-experimentales.md) esperan revisión antes de corregir o avanzar a los apartados 3 a 6. La aprobación conceptual no autoriza implementación ni adopta los [ADR pendientes](08-decisiones.md). Para comprobar el comportamiento actual véanse el [inventario](01-estado.md) y las [garantías por ruta](06-garantias.md).
 
 ## 1.1 Coordinación híbrida bajo autoridad humana
 
@@ -146,7 +146,7 @@ El [caso de relevo](#qué-conserva-el-relevo) ilustra el límite de la continuid
 
 ## Responsabilidades y dependencias
 
-**Punto 2 · 2.1, 2.2, 2.3, 2.4.1 y 2.4.2 acordadas en el plano conceptual.** La revisión continúa en 2.4.3. Las fronteras posteriores son propuestas. Las reglas detalladas de gobernanza se reservan para el punto 3. La figura muestra vías posibles para una operación protegida.
+**Punto 2 · Fronteras 2.1 a 2.7 aprobadas conceptualmente.** Las reglas detalladas de gobernanza quedan para el punto 3 tras el control experimental. La figura muestra vías posibles para una operación protegida.
 
 ```mermaid
 flowchart TB
@@ -385,7 +385,7 @@ Las diferencias de `start()`, `send()` y `cancel()` constituyen problemas de con
 
 **Acordada · Alternativa C.** El workspace es una capacidad opcional según las necesidades del trabajo. El encargo determina qué garantías de aislamiento, integridad, preservación y recuperación son obligatorias. Deben cumplirse cualquiera que sea el mecanismo utilizado, incluso sin un área gestionada por Agent Bus. Si falta una garantía indispensable se aplica 2.3. La decisión no fija pertenencia, identidad, cardinalidad ni tecnología.
 
-**Área potencialmente descartable.** Cuando el encargo exija sobrevivir a la pérdida del área, debe ser posible retirar la original y reconstruir otra funcionalmente equivalente para la siguiente responsabilidad desde materiales preservados, referencias verificables y configuración autorizada. La equivalencia exige comprobar las propiedades pertinentes, como contenido, base, dependencias, restricciones y resultado de una comprobación de integridad. Una ruta idéntica no basta. Si la versión exacta forma parte del criterio, la mera semejanza funcional tampoco basta. No retirar deliberadamente la única copia de trabajo que se deba conservar. La autorización y el procedimiento de eliminación se discutirán en 2.4.7.
+**Área potencialmente descartable.** Cuando el encargo exija sobrevivir a la pérdida del área, debe ser posible retirar la original y reconstruir otra funcionalmente equivalente para la siguiente responsabilidad desde materiales preservados, referencias verificables y configuración autorizada. La equivalencia exige comprobar las propiedades pertinentes, como contenido, base, dependencias, restricciones y resultado de una comprobación de integridad. Una ruta idéntica no basta. Si la versión exacta forma parte del criterio, la mera semejanza funcional tampoco basta. No retirar deliberadamente la única copia de trabajo que se deba conservar. La retirada se rige por 2.4.7.
 
 **Prueba de pérdida.** Si desaparece también la única copia del estado del bus, la continuidad no está garantizada. Para prometer resistencia a la pérdida de una máquina, el expediente necesario y los materiales irremplazables deben poder recuperarse desde fuentes autorizadas que sobrevivan a ese fallo. Una ruta, un hash o un commit exclusivamente local permiten identificar algo perdido sin recuperar sus bytes.
 
@@ -464,7 +464,11 @@ En Odoo, un entorno desechable por prueba favorece agrupar las referencias al c�
 
 #### 2.4.3 Aislamiento, compartición y concurrencia
 
-**En discusión.** ¿Dónde exigir separación efectiva cuando cambian los participantes? El riesgo depende de qué puede leer, modificar o afectar cada uno, incluso mediante procesos ya iniciados. Un área lógica distinta puede apuntar a la misma base, archivos, cola o destino. Una reserva vencida tampoco acredita que cesó el escritor original.
+**Acordada · Alternativa C.** El aislamiento será proporcional al recurso, la actuación, el riesgo, las garantías comprometidas y el ámbito de interferencia potencial sobre otros trabajos. Considerar también dependencias indirectas, procesos ya iniciados y efectos que pueden llegar tarde. Separar workspaces o transferir la titularidad no demuestra exclusión efectiva.
+
+**Para el futuro manifiesto**
+
+> **La cooperación se facilita compartiendo recursos. La independencia se preserva controlando las interferencias.**
 
 | Alternativa | Qué ofrece | Límite que debe contrastarse |
 |---|---|---|
@@ -472,35 +476,354 @@ En Odoo, un entorno desechable por prueba favorece agrupar las referencias al c�
 | B · Área común con coordinación de accesos | Evita copias y admite colaboración deliberada. | Una reserva cooperativa no impide escrituras directas. Dos lecturas autorizadas pueden observar versiones diferentes durante una actualización. |
 | **C · Aislamiento según recurso y actuación** | Compartir lo autorizado y estable. Separar o controlar los accesos incompatibles allí donde se produce el efecto. | Exige identificar los recursos reales. Si no se conoce una dependencia crítica, separar el conjunto afectado o suspender la actuación que necesita esa garantía. |
 
-**Criterio propuesto para probar C.** Compartir una base inmutable solo tras comprobar acceso, versión, integridad y aplicabilidad. Una vista de solo lectura de datos mutables requiere una versión estable si se comparan ensayos. Para escrituras, distinguir cambios independientes, edición colaborativa con detección de conflictos y cambios que exigen exclusión o copias separadas. Incluir interferencias indirectas, como un proceso anterior que conserva acceso al filestore. Permitir una lectura sin autorizar escritura tampoco implica que el contenido pueda divulgarse a otro participante.
+##### Qué puede interferir y quién puede comprobarlo
+
+Las categorías se pueden solapar. Para cada actuación sensible identificar qué otro trabajo puede verse afectado, qué condición necesita conservar y dónde se puede impedir o detectar su incumplimiento.
+
+| Interferencia | Ejemplo | Alcance de Agent Bus | Control o verificación adicional |
+|---|---|---|---|
+| Material | Dos bases distintas escriben archivos en el mismo filestore. | Detectar referencias compartidas conocidas y restringir despachos incompatibles. | El entorno comprueba a qué almacenamiento apuntan realmente, protege las escrituras y permite contrastar contenido. |
+| Operativa | Una automatización antigua consume la cola, cuota o capacidad del relevo. | Regular asignaciones y compromisos visibles, señalar actividad tardía y solicitar contención. | El runtime o servicio limita procesos y consumo y confirma qué sigue activo. |
+| Funcional | Dos cambios en archivos distintos aplican dos veces el mismo descuento. | Exigir evidencia conjunta y suspender aceptación si falta. | Un verificador de Odoo comprueba la regla de negocio sobre la combinación exacta. El aislamiento físico por sí solo no detecta el error. |
+| Externa | Dos operaciones diferentes intentan publicar el mismo efecto. | Correlacionar operaciones conocidas, comprobar autoridad y restringir reintentos. | El destino controla las vías de aplicación y aporta evidencia del efecto o de su rechazo. |
+
+**Modalidades de uso.** La lectura compartida requiere acceso autorizado y aplicabilidad. La lectura estable añade una versión coherente durante la comprobación. La escritura exclusiva exige impedir escritores incompatibles. La escritura concurrente controlada requiere reglas de conflicto y evidencia de resolución. La modificación aislada permite divergir sin alterar la base o el trabajo ajeno. La aplicación condicionada exige comprobar permiso y precondiciones en la vía que efectúa el cambio. Estas modalidades describen necesidades combinables, sin imponer enumeraciones ni bloqueos universales.
+
+**Estrategias abiertas.** Un objetivo puede reservar de antemano un recurso disputado (estrategia pesimista), comprobar al aplicar que la base sigue vigente (optimista), usar materializaciones independientes para ensayos y aprovechar mecanismos de concurrencia del destino. Compartir entradas inmutables autorizadas tras comprobar integridad y pertinencia. Una lectura sobre datos que cambian puede requerir una versión estable aunque el lector carezca de permiso para escribir. Si una dependencia sensible sigue sin identificar o aislar, ampliar el aislamiento, restringir la operación o suspender el paso afectado. El núcleo no puede deducir todas las dependencias ocultas de un programa.
+
+**Autoridad obsoleta.** Antes de permitir trabajo incompatible, demostrar que las instancias anteriores ya no pueden interferir o que sus efectos quedan confinados. Si persiste incertidumbre, restringir las actuaciones expuestas y permitir las independientes. Conservar entregas tardías identificadas para evaluación separada, sin reasignar, sobrescribir ni aceptar automáticamente. La [investigación sobre exclusión efectiva](08-decisiones.md#exclusión-de-actuaciones-tardías) mantiene abiertos los mecanismos.
 
 **Caso decisivo.** Claude reaparece tras el relevo y puede editar su copia antigua. Si los cambios quedan confinados allí y no pueden alterar datos, archivos, candidato, decisiones ni efectos vigentes, esa edición local no interfiere. Si conserva una vía de escritura sobre un recurso compartido, distinguir entre una orden rechazada por el bus y la capacidad física de actuar. Una alternativa es restaurar recursos independientes para Codex. Si ninguna vía satisface la garantía, detener el paso conflictivo y continuar solo con trabajo seguro.
 
 **Evidencia actual.** [Transferir titularidad](../../../src/agent_bus/core/tasks.py#L679) registra el cambio y su auditoría. [Reservar una ruta](../../../src/agent_bus/core/locks.py#L73) coordina solicitudes por clave y vencimiento. [El modelo de seguridad](../../../SECURITY.md#L23) delimita el control real entre procesos del mismo usuario. Ninguno de esos hechos demuestra por separado exclusión en PostgreSQL, filestore o destino. El [primer ensayo vertical propuesto](07-validacion.md#relevo-de-claude-a-codex-en-odoo) exige comprobar ambas vías y documentar las garantías ausentes.
 
-#### Agenda pendiente de 2.4.3 a 2.4.8
+#### 2.4.4 Preservación material y coherencia con la memoria operativa
 
-| Subdecisión | Preguntas reservadas para discusión |
+**Acordada · Alternativa C.** Un punto de recuperación puede combinar referencias verificables y mecanismos independientes de preservación. Aprovechar capturas conjuntas cuando estén disponibles y sean apropiadas. La suficiencia se evalúa para la siguiente actuación, con la identidad y las condiciones vigentes. Poder investigar no implica poder publicar.
+
+**Invariante de recuperación.** Restaurar una versión anterior de los materiales no retrocede el estado completo del sistema. Conservar la historia posterior al corte. La restauración no reactiva permisos revocados, no devuelve presupuesto consumido, no repone titulares anteriores ni requisitos sustituidos y no deshace efectos externos. Una restauración es una actuación posterior atribuible. Si también se perdió el historial posterior, declarar el intervalo incierto y contrastarlo con las fuentes competentes antes de habilitar pasos que dependan de él.
+
+**Caso de contraste.** Claude deja una nota que afirma haber corregido el cálculo y ejecutado la prueba. El último material recuperable contiene la corrección sin el archivo de prueba nuevo. El informe disponible corresponde a la base anterior. ¿Qué puede continuar Codex y qué debe volver a comprobar?
+
+| Alternativa | Beneficio | Coste o límite |
+|---|---|---|
+| A · Recuperar lo último de cada fuente | Bajo coste de preparación. | Puede reunir versiones que nunca coexistieron. Solo sirve como exploración si se declara la incertidumbre. |
+| B · Captura conjunta obligatoria | Facilita restaurar un conjunto controlado por un solo entorno. | Puede resultar costosa o imposible con fuentes externas. Tampoco revierte efectos ya producidos. |
+| **C · Referencias verificables para la siguiente actuación** | Permite combinar cortes compatibles y aprovechar capturas conjuntas donde simplifiquen el trabajo. | Exige demostrar correspondencia y reconocer explícitamente qué falta. Un conjunto de referencias sin originales accesibles es insuficiente. |
+
+##### Tres estados que deben contrastarse
+
+| Dimensión | Pregunta | Límite |
+|---|---|---|
+| Histórico | ¿Qué existía o se declaró al producir el corte y qué se comprobó entonces? | Distinguir lo observado de lo afirmado. Identificar la versión y el instante de cada fuente si no hubo captura simultánea. |
+| Recuperado | ¿Qué contenido pudo obtener y comprobar el participante ahora? | Identificar faltantes, modificaciones posteriores, procedencia y comprobaciones pendientes. Distinguir una reconstrucción de los originales preservados. |
+| Vigente | ¿Qué trabajo sigue autorizado, con qué criterios, titular, recursos y condiciones del destino? | Consultar cambios posteriores y operaciones en curso. Ante fuentes actuales inaccesibles, mantener la incertidumbre sin sustituirlas por el corte histórico. |
+
+Una discrepancia histórica puede reflejar un cambio legítimo. Si cambió el requisito, conservar el informe anterior con su alcance original y volver a evaluar solo las conclusiones afectadas. Si se inició una operación después del corte, consultar su estado antes de emitir otra. Revalidar cerca del efecto sensible, pues un diagnóstico previo puede quedar obsoleto.
+
+##### Manifiesto de recuperación como vista conceptual
+
+El equivalente a un *Recovery Manifest* debe responder qué se pretende hacer, qué versiones y pruebas lo sustentan, qué cambió desde el corte, qué falta y qué actuación se puede justificar. Puede componerse bajo demanda a partir de referencias autorizadas. Conservar la procedencia histórica necesaria para contrastar el diagnóstico. Consultar únicamente los valores actuales no permite reconstruir una versión anterior que se sobrescribió.
+
+| Fuentes actuales reutilizables | Qué permiten contrastar | Qué aún no acreditan por sí solas |
+|---|---|---|
+| [Tarea y transferencia](../../../src/agent_bus/core/tasks.py#L679), [decisiones](../../../src/agent_bus/core/decisions.py#L14) y contexto | Responsabilidad registrada, motivos y relaciones de sustitución disponibles. | Versión exacta de cada aportación semántica y aplicabilidad de todas las instrucciones al corte. |
+| [Sesión](../../../src/agent_bus/security.py#L73) y [consumo](../../../src/agent_bus/core/usage.py#L77) | Autenticación actual, estimaciones registradas y cargos de coste desconocido. | Autoridad completa sobre el destino, saldo garantizado o ausencia de gastos posteriores sin registrar. |
+| [Referencias Git](../../../src/agent_bus/workspaces/worktree.py#L33), [artefactos](../../../src/agent_bus/core/artifacts.py#L126) y [evidencia estricta](../../../src/agent_bus/core/evidence.py#L72) | Referencias de candidato y destino, identificación, lectura y huella de artefactos, vínculos con intento y versión cuando se aplican los controles. | Contenido sin commit, correspondencia de todos los materiales o ejecución de una prueba sobre los bytes restaurados. |
+| [Eventos](../../../src/agent_bus/core/events.py#L96) y [publicación Git](../../../src/agent_bus/worker/integrator.py#L853) | Acontecimientos disponibles y observaciones específicas del destino Git. | Cobertura completa de operaciones externas, configuración efectiva, estado del filestore o vigencia de una prueba de recuperación previa. |
+
+**Diagnóstico determinista.** Para una actuación definida y con información suficiente, reunir referencias bajo acceso vigente, contrastar hechos y versiones, señalar diferencias, condiciones incumplidas o desconocidas y explicar qué paso puede continuar sin inferencia auxiliar. Indicar alcance, fuente y momento de cada garantía. Si la compatibilidad depende de interpretar una regla de negocio, solicitar la comprobación especializada. Una vista no concede autoridad. Evaluar una representación persistente adicional solo si los ensayos demuestran que una relación necesaria se pierde, resulta ambigua o cuesta demasiado reconstruirla.
+
+##### Propiedades y comprobación efectiva
+
+- **Disponibilidad.** El participante autorizado puede obtener el contenido cuando lo requiere. Distinguir permiso denegado, referencia expirada y pérdida comprobada, sin exponer metadatos restringidos.
+- **Integridad.** El contenido corresponde a la versión identificada según una referencia fiable.
+- **Coherencia.** Las versiones y evidencias se corresponden entre sí para la actuación. No basta que cada componente sea íntegro.
+- **Aplicabilidad.** El conjunto responde a los criterios, propósito y restricciones vigentes. Una evidencia histórica puede seguir siendo válida para explicar el pasado.
+
+**Odoo.** Es posible recuperar el código correcto, una copia íntegra de PostgreSQL y un filestore intacto de otro corte. Si un adjunto referenciado por la base no corresponde a su archivo, no se ha demostrado coherencia para probar ese flujo. Contrastar además versión del módulo, dependencias pertinentes, configuración autorizada y procedencia de la evidencia. Una referencia rota puede impedir probar el adjunto sin impedir una revisión del cálculo. Las condiciones de equivalencia ambiental quedan para 2.4.5.
+
+**Comprobaciones proporcionales.** Distinguir referencia registrada, contenido localizado, integridad comprobada, restauración efectiva y validación funcional. Comunicar la comprobación realmente realizada, su alcance, actor, momento y dependencias. Una comprobación al preservar puede perder utilidad por retirada de contenido, caducidad, revocación o cambios en el trabajo. Repetir al recuperar lo necesario según el riesgo. Considerar pruebas de restauración selectivas y ensayos funcionales ante cambios críticos. No exigir una restauración completa en cada captura. La retención y eliminación de 2.4.7 deberán hacer visible qué garantías dejan de sostenerse.
+
+**Recuperación progresiva.** Para consultar, empezar por contexto y referencias permitidas. Para revisar, añadir la versión o diferencia pertinente y su base. Para reconstruir, recobrar los originales y cambios requeridos. Para reproducir pruebas, acreditar también las condiciones y datos que afectan el resultado. Para publicar, exigir candidato exacto, evidencia aplicable, autoridad, destino vigente y conciliación de efectos pendientes. Son necesidades por actuación, no una secuencia obligatoria de descargas. No omitir una dependencia crítica para reducir el coste.
+
+En el ejemplo, Codex puede inspeccionar la corrección recuperada. Debe señalar la prueba ausente y conservar el informe como antecedente. Si reconstruye la prueba, atribuirla al nuevo intento. Antes de acreditar el resultado necesita verificar la versión recuperada o corregida. Si los materiales van por delante de la nota, conservar las modificaciones y comprobar su procedencia antes de atribuirles una finalidad.
+
+**Contraste pendiente.** El [snapshot del worktree](../../../src/agent_bus/workspaces/worktree.py#L33) consulta referencias Git. El [flujo de integración](../../../src/agent_bus/workflows/runner.py#L114) recupera el candidato del intento, consulta HEAD y ejecuta pruebas en el área. [ArtifactStore](../../../src/agent_bus/core/artifacts.py#L75) puede vincular un informe a un intento y conservar su huella. Probar con HEAD constante y contenido local distinto si las referencias disponibles bastan para identificar los bytes evaluados. Un resultado favorable de una prueba anterior no demuestra esa correspondencia.
+
+Los [ocho contrastes del ensayo](07-validacion.md#recuperación-frente-a-cambios-posteriores) quedan pendientes. No se seleccionan formato, tecnología de almacenamiento, mecanismo de captura, algoritmo de compactación ni transacciones entre fuentes.
+
+#### 2.4.5 Transferencia, portabilidad y equivalencia por propósito
+
+**Consolidada por aplicación de 1.3, 2.2, 2.3 y 2.4.4.** Un entorno reconstruido es suficiente para una actuación cuando se demuestran las condiciones que pueden afectar su legitimidad y su resultado, con el grado de equivalencia exigido para ese propósito. La conclusión queda limitada a esa actuación y a las condiciones comprobadas. Cambiar de máquina, sistema operativo, CPU, proveedor, agente, modelo o runtime obliga a revisar las dependencias afectadas. El cambio por sí solo no invalida ni acredita la continuación.
+
+| Propósito | Pregunta que debe responder la evidencia | Límite |
+|---|---|---|
+| Continuar | ¿Se dispone de materiales, contexto, capacidades, dependencias, recursos y autorizaciones vigentes para el siguiente paso? | Un entorno compatible puede bastar para editar sin habilitar pruebas o publicación. |
+| Reproducir | ¿Se recrearon las condiciones relevantes del episodio anterior y se compararon los resultados con un criterio fijado antes de observar la nueva salida? | Un procedimiento repetible puede producir una diferencia real. Distinguir esa divergencia de no haber podido realizar una comparación válida. |
+| Verificar | ¿Un método válido respalda o refuta la afirmación sobre la versión indicada? | Puede usarse otra herramienta, persona o entorno. Repetir el mismo cálculo con el mismo defecto no aporta por sí solo independencia. |
+
+**Dimensiones de equivalencia.** Material significa disponer de entradas y versiones pertinentes. Ambiental cubre plataforma, configuración, dependencias y servicios que influyen. Procedimental exige pasos, orden y controles relevantes. Funcional exige satisfacer propiedades observables bajo criterios explícitos. La exactitud es un grado de exigencia que se aplica a un objeto definido, por ejemplo los bytes del candidato o el importe en unidades monetarias mínimas. No constituye un nivel superior universal. Dos archivos idénticos pueden producir comportamientos diferentes sobre datos distintos. Dos implementaciones funcionalmente equivalentes siguen siendo candidatos distintos a efectos de procedencia y autorización.
+
+**Autoridad y evidencia.** El responsable autorizado del criterio fija propósito, variables relevantes, tolerancias, motivos y requisitos de independencia antes de comparar, con asesoría del dominio cuando haga falta. El ejecutor declara las condiciones efectivas y sus diferencias. El verificador elegible comprueba mediante un procedimiento válido. Agent Bus exige y registra la relación entre afirmación, criterio y versión, condiciones de origen y destino, método, actores, observaciones, discrepancias y conclusión. El especialista determina la validez de la regla contable. La autoridad de aceptación resuelve si el resultado satisface el encargo. Si falta una condición decisiva, declarar la conclusión afectada inconclusa. Cambiar la tolerancia a posteriori exige otra evaluación identificada.
+
+**Actuaciones generativas.** Conservar bajo acceso autorizado la salida original cuando su identidad importe. Distinguir evidencia de que se repitió el procedimiento, de que un resultado nuevo satisface la misma rúbrica y de que la salida es idéntica. Registrar en lo posible versiones de entradas, modelo declarado, herramientas, configuración y factores desconocidos. Si la afirmación es estadística, definir muestras y criterio de comparación previamente. Una nueva generación puede servir para comparar alternativas. Por sí sola no recupera el original ni transfiere su aprobación.
+
+**Transferencia proporcional.** Antes de mover contenido, revalidar acceso, privacidad, permisos del destino y dependencias. Reutilizar componentes locales comprobados, reconstruir lo reproducible desde fuentes versionadas y transferir originales o diferencias imprescindibles verificando la base. Combinar las tres vías según coste total, tiempo, riesgo y garantías. Una copia completa puede convenir si validar y recomponer diferencias resulta más caro o incierto. No transferir credenciales del participante anterior ni asumir que un binario local es portable.
+
+##### Odoo desde macOS ARM hacia Linux x86
+
+Caso conceptual con datos sintéticos. Las condiciones son ejemplos de comprobaciones por propósito, sin afirmar que el traslado ya funcione.
+
+| Actuación | Qué debe conservarse o comprobarse en Linux | Qué no queda demostrado |
+|---|---|---|
+| Editar una vista XML | Recuperar versión de la vista, cambios pendientes, referencias heredadas, versión pertinente del módulo e intención. Comprobar permiso de edición y herramientas. Puede bastar el código para editar. | Que la vista carga en Odoo o se presenta correctamente con los permisos reales. |
+| Continuar una implementación fiscal | Contrastar requisitos vigentes, módulos, dependencias compatibles, compañía, reglas de cálculo y redondeo. Para ejecutar el flujo usar datos aislados, configuración y filestore coherentes si interviene. Reconstruir dependencias nativas para el destino cuando proceda. | Reproducción de una incidencia histórica o autorización para actuar en producción. |
+| Reproducir una diferencia contable | Recuperar código anterior a la corrección, datos de partida, importes, moneda, precisión, impuestos, configuración, orden de operaciones y salida histórica. Igualar o justificar diferencias de motor, plataforma y librerías que puedan influir. Comparar el primer importe divergente según el criterio acordado. | Si falta la configuración histórica de redondeo, obtener el mismo total por casualidad no acredita reproducción. El desarrollo puede continuar bajo la regla vigente. |
+| Verificar la solución independientemente | Usar el candidato exacto, una base de prueba limpia y un cálculo de referencia independiente con casos de frontera y control de compañía. Identificar al verificador y sus herramientas. | Que se recreó el entorno original o se resolvieron casos ajenos al criterio comprobado. |
+
+**Alcance actual.** [RuntimeStartRequest y RuntimeResult](../../../src/agent_bus/runtimes/protocol.py#L10) identifican intento, área y referencias de salida. [RuntimeRegistry](../../../src/agent_bus/runtimes/registry.py#L81) selecciona recorridos de ejecución. [ArtifactStore](../../../src/agent_bus/core/artifacts.py#L135) comprueba bytes y [EvidenceLog](../../../src/agent_bus/core/evidence.py#L72) contrasta vínculos cuando rige la política estricta. Son piezas reutilizables. Por separado no acreditan compatibilidad entre plataformas, equivalencia de datos ni validez del procedimiento. El [ensayo propuesto](07-validacion.md#equivalencia-por-propósito) debe localizar primero la brecha concreta. Quedan sin seleccionar formatos universales, algoritmos de equivalencia y sistemas de distribución.
+
+#### 2.4.6 Resultados, candidatos, versiones y evidencia
+
+**Acordada · Alternativa B.** Evaluar la evidencia según la afirmación que respalda, la versión examinada y las condiciones relevantes de su obtención. La validez individual de los componentes no garantiza la de su composición. Verificar las interacciones y propiedades relevantes del conjunto sobre el candidato integrado.
+
+**Para el futuro manifiesto**
+
+> **Toda evidencia tiene un alcance. Toda aceptación debe poder explicar en qué evidencias se fundamentó.**
+
+**Consecuencias de 1.2 y 2.4.4–2.4.5.** Un resultado puede ser una afirmación sin archivo. Se convierte en candidato cuando se propone una versión identificable para una decisión concreta. El borrador puede seguir cambiando sin alterar la versión entregada. Una evidencia sustenta una afirmación delimitada sobre esa versión y sus condiciones. Verificar, aceptar, autorizar la aplicación y confirmar el efecto siguen siendo actos distintos. Conservar procedencia, motivos de rechazo, aportes reutilizados y coste atribuible incluso si se descarta la estrategia. Para un informe puede bastar una revisión conservada y su huella. Para una conclusión interesa identificar la formulación y las fuentes evaluadas.
+
+**Aplicación.** El autor entrega A sobre una base B. La integración produce I. Determinar qué afirmaciones requieren evidencia nueva sobre I. Una prueba de un archivo sin cambios podría seguir siendo pertinente. La afirmación de que dos módulos calculan juntos el total correcto depende de la combinación. Si cambia la base, reevaluar las afirmaciones afectadas. La autorización para aplicar debe corresponder siempre al objeto y destino vigentes.
+
+| Alternativa | Qué exige | Coste o límite |
+|---|---|---|
+| A · Revalidación completa | Repetir todas las comprobaciones obligatorias sobre cada composición nueva. | Simplifica la decisión de cobertura. Puede repetir pruebas costosas sin aumentar información y algunas comprobaciones históricas no son repetibles. |
+| **B · Revalidación por afirmación con comprobación del conjunto** | Conservar evidencias de origen y justificar por qué cada una sigue siendo aplicable. Comprobar sobre I las interacciones y criterios dependientes de la composición. | Hay que conocer las dependencias. Si se desconoce el impacto, ampliar la verificación hasta cubrirlo o suspender el criterio. |
+
+**Aplicabilidad por afirmación.** Conservar la conclusión original y su contexto. Evaluar por separado cada uso posterior. Que un informe deje de ser aplicable a otra versión no altera lo que demostró históricamente. Si luego se descubre un defecto en la propia prueba, registrar esa objeción con su procedencia y revisar las conclusiones afectadas.
+
+| Respecto al uso actual | Decisión |
 |---|---|
-| **2.4.3 · Aislamiento y concurrencia** | Resolver el criterio anterior y contrastar una instancia que reaparece. Mantener la bifurcación automática como posibilidad futura con restricciones y consumo atribuibles a cada alternativa. |
-| **2.4.4 · Preservación y coherencia** | ¿Cómo relacionar estado operativo, contexto semántico, materiales, versiones, evidencias y operaciones pendientes? Comparar un punto compuesto con referencias consistentes entre mecanismos independientes. Detectar memoria adelantada o atrasada y acotar las pérdidas. No presuponer transacciones distribuidas. |
-| **2.4.5 · Transferencia y reconstrucción** | Recuperar es recobrar materiales preservados. Reconstruir es preparar un entorno equivalente para continuar. Reproducir exige restablecer las condiciones relevantes de la ejecución que se contrasta. Determinar qué equivalencia requiere cada propósito y combinar garantías operativas, materiales, ambientales, remotas y verificables. Contrastar una dependencia compatible para continuar pero inadecuada para reproducir una prueba. |
-| **2.4.6 · Resultados, candidatos y versiones** | ¿Cómo comparar candidatos de estrategias bifurcadas preservando origen, restricciones, evidencia y versión exacta? Diferenciar el borrador posterior de una entrega ya evaluada y preservar las razones de rechazo. |
-| **2.4.7 · Economía, retención y retirada** | ¿Qué conviene conservar o reconstruir y quién autoriza retirar el área? Evaluar dependencias compartidas, copias únicas, retención y excepciones. Contrastar objetivos de pérdida y tiempo de recuperación con coste de continuidad de 1.3 y la [investigación económica](09-investigacion-persistencia.md). |
-| **2.4.8 · Efectos externos** | ¿Qué debe conciliarse si se restaura un corte anterior a una operación externa? Comprobar destino y autoridad antes de repetir o compensar. Restaurar materiales no restaura el estado del destino. |
+| Reutilizable | Las condiciones pertinentes se conservan o su equivalencia está justificada. Referenciar el original y el motivo de reutilización. |
+| Requiere revalidación | Se conoce una condición que cambió y puede alterar la conclusión. Comprobarla antes de acreditar el criterio. |
+| Inaplicable | La prueba corresponde a otra afirmación, versión o contexto sin correspondencia válida. Obtener evidencia apropiada si el criterio sigue siendo obligatorio. |
+| Indeterminada | Faltan datos para delimitar el impacto. Investigar, repetir con cobertura suficiente o dejar el criterio sin acreditar. |
 
-Los [escenarios materiales](08-decisiones.md#escenarios-para-workspace-y-git) quedan pendientes. Dentro de esta frontera solo 2.4.1 y 2.4.2 están acordadas. El estudio del [coste de aislamiento](09-investigacion-persistencia.md#economía-del-aislamiento) se reserva para 2.4.7.
+Una huella idéntica respalda la identidad del contenido comparado. La afirmación también puede depender del esquema, configuración, herramientas, política y reglas versionadas, entradas, entorno y vigencia temporal. Por ejemplo, el mismo XML puede conservar su validez sintáctica y dejar de cumplir una regla de negocio nueva.
 
-#### Fronteras posteriores del punto 2
+**Resultado de la comprobación.** Separar el resultado observado de la decisión sobre el candidato. Las siguientes distinciones son conceptuales y no prescriben un enumerado.
 
-Orden de discusión propuesto, sin aprobación anticipada. Las dos matrices siguientes mantienen las responsabilidades, dependencias, garantías, fallos y pruebas por componente.
+| Situación | Interpretación y respuesta |
+|---|---|
+| Satisfactoria | La prueba válida respalda el criterio dentro de su alcance. |
+| Fallo funcional demostrado | Una comprobación válida contradice el criterio. Conservar entradas, versión, expectativa y observación antes de solicitar corrección. La autoría causal se determina aparte. |
+| Error de infraestructura | Falló una precondición o el mecanismo de evaluación. Diagnosticar y repetir cuando sea posible. No imputar automáticamente un defecto al autor ni pedirle cambios. |
+| Inconclusa | La observación no permite resolver la afirmación. Identificar la incertidumbre y la prueba adicional necesaria. |
+| Pendiente | Falta realizar o concluir la comprobación. No anticipar un veredicto. |
+| Cancelada | La ejecución se interrumpió por cancelación acreditada. Conservar observaciones parciales con su alcance. Una mera solicitud de cancelación no demuestra terminación. |
+
+**Economía y autoridad.** La revalidación completa es una aplicación conservadora admisible cuando sea más simple, barata o segura. Comparar el coste total de comprobar independencia con el de repetir la verificación, sin sacrificar cobertura. Si una comprobación necesaria es irrepetible, explicitar la limitación. La reutilización no transfiere aceptación, aprobación ni permiso de publicar. Antes de aplicar, comprobar candidato integrado, base, destino, alcance y autoridad vigentes. Después, conservar el vínculo verificable entre el objeto comprobado, el autorizado y el efecto observado. Si no se puede confirmar, conciliar. No se aprueba un motor general de análisis de dependencias.
+
+**Contraste actual.** [El flujo](../../../src/agent_bus/workflows/runner.py#L114) relaciona revisión, candidato, base y pruebas. [El integrador](../../../src/agent_bus/worker/integrator.py#L698) prepara y ensaya una combinación de versiones fijadas y [la publicación](../../../src/agent_bus/worker/integrator.py#L853) vuelve a comprobar el destino. Esto respalda distinguir contribución y resultado integrado. Falta demostrar el alcance de cada evidencia, especialmente fuera de Git. La [posible atribución de un fallo de infraestructura al candidato](08-decisiones.md#prioridad-de-verificación-en-el-integrador) es una investigación prioritaria pendiente de reproducción.
+
+#### 2.4.7 Economía del almacenamiento, ciclo de vida y retención
+
+**Acordada en el plano conceptual · alternativa C.** Cada aceptación debe conservar una explicación auditable durante el periodo autorizado. El riesgo, las políticas y los compromisos determinan qué requiere además reexamen o reproducción. Una obligación de reproducción puede exigir más material que una auditoría de la decisión. Una aceptación histórica no prueba que el resultado siga siendo válido hoy.
+
+| Capacidad que se promete | Qué preservar según el caso | Qué se pierde si falta |
+|---|---|---|
+| Explicar lo decidido | Encargo y criterio versionados, autoridad y actor, objeto exacto, observación relevante, método, condiciones, límites, motivos, referencias de evidencia, decisión y efecto conocido. | Si solo queda un identificador o un «aprobado», no se puede explicar el fundamento. |
+| Reexaminar la evidencia | Informe verificable o extracto suficiente para la afirmación, procedencia, versión del verificador, entradas pertinentes y acceso autorizado a las fuentes indispensables. | Sin los originales necesarios se puede explicar el dictamen conservado, pero no comprobar independientemente todo lo que afirma. |
+| Reproducir la comprobación | Materiales, datos, condiciones y procedimiento recuperables con la equivalencia fijada en 2.4.5. | Un hash permite contrastar una copia que reaparezca. No restaura su contenido ni demuestra que la prueba se ejecutó. |
+
+**Reutilización opcional e independiente.** Un resultado o conocimiento derivado puede sobrevivir a la eliminación de sus fuentes solo si tiene autorización propia y cumple las obligaciones de origen, incluidas confidencialidad y eliminación. Evaluar procedencia, vigencia, acceso y aplicabilidad al nuevo trabajo. Generalizar un diagnóstico no autoriza eludir restricciones. La autoridad editorial externa al núcleo decide qué promover.
+
+Son capacidades que pueden combinarse por afirmación. Cada registro conserva el valor probatorio que admiten su procedencia e integridad. Un resumen unilateral no sustituye al comprobante exigido. Si la decisión o el efecto quedaron inciertos, preservar esa incertidumbre.
+
+| Alternativa | Ventaja | Riesgo |
+|---|---|---|
+| A · Conservar todo por defecto | Menos decisiones tempranas de descarte. | Crecen exposición, duplicación y coste. Guardar los bytes tampoco garantiza poder ejecutar un entorno antiguo. |
+| B · Retirar por antigüedad o cierre | Administración predecible y sencilla. | Puede destruir la única prueba de una aceptación o una base compartida que otro trabajo necesita. |
+| **C · Retener según lo que se deba poder demostrar** | Permite retirar copias de ejecución y conservar justificación y evidencia suficientes para el compromiso vigente. | Exige definir al aceptar qué se promete, hasta cuándo, quién responde por la custodia y qué ocurre al caducar una fuente. |
+
+**Al aceptar.** Identificar la custodia y el plazo autorizado. Definir de antemano qué afirmaciones requieren reexamen o reproducción y durante qué periodo. El proyecto puede aplicar una política proporcional por clase de trabajo y reservar excepciones para materiales singulares o de riesgo alto. No otorgar permanencia indiscriminada a registros, huellas o metadatos sensibles.
+
+**Operaciones distintas.** Compactar reduce el detalle de una representación. Deduplicar evita copias redundantes. Archivar cambia las condiciones de recuperación. Desvincular retira una relación. Eliminar suprime contenido en un ámbito determinado. Conservar constancia de la eliminación requiere permiso propio. Ninguna de las primeras cuatro operaciones acredita por sí sola el borrado.
+
+**Antes de retirar.** Comprobar autoridad, obligaciones de conservación y eliminación, referencias compartidas, evidencias únicas y puntos de recuperación. Identificar qué trabajo, decisión, reclamación, operación pendiente o compromiso de recuperación depende todavía del material. Confirmar que las referencias restantes bastan y que la copia externa tiene custodia y vigencia comprobables. Si dos objetivos comparten contenido, retirar una referencia no habilita borrar la última copia requerida. Si hay conflicto entre obligaciones, restringir el acceso y elevarlo a la autoridad competente antes de la acción irreversible. Una eliminación exigida puede limitar las garantías futuras. Dejar constancia de esa limitación dentro de lo permitido.
+
+**Al ejecutar.** Mantener válidas las condiciones evaluadas hasta la retirada efectiva. Si aparece una dependencia incompatible, reevaluar o impedir que se conceda la nueva garantía sobre ese material. Si el custodio no puede controlar esa concurrencia, restringir la retirada discrecional y escalar los conflictos de cumplimiento.
+
+**Después de retirar.** Distinguir petición, ejecución y confirmación por custodio, incluidas réplicas y respaldos cuando corresponda. Registrar dentro de la política qué se retiró, quién lo autorizó, por qué, cuándo y qué sigue comprobable. No conservar el propio contenido eliminado dentro de la constancia. Revisar las garantías de los puntos de recuperación afectados. No afirmar borrado completo donde solo se constató pérdida de acceso. Una constancia permitida distingue una retirada legítima de una pérdida accidental. Sin evidencia suficiente, indicar causa desconocida. Una aceptación puede seguir siendo legítima bajo las condiciones originales aunque hoy solo pueda explicarse. Actualizar por separado las capacidades de reexaminar y reproducir.
+
+**Principio para el futuro manifiesto**
+
+> **Conservar lo necesario para explicar nuestras decisiones, preservar lo necesario para cumplir nuestros compromisos y reutilizar legítimamente lo aprendido.**
+
+**Caso Odoo.** Puede retirarse un worktree temporal si el candidato integrado sigue accesible, las modificaciones únicas ya no son necesarias y se preservó la justificación de la aceptación. Para reexaminar el total calculado, conservar entradas sintéticas, regla de redondeo, expectativa independiente, valores observados y versión evaluada. Si además se prometió reproducir un defecto dependiente del estado histórico de PostgreSQL y filestore, conservar un conjunto recuperable o una reconstrucción equivalente demostrada durante el plazo comprometido. Una referencia a una rama móvil es insuficiente.
+
+**Situación actual.** [ArtifactStore](../../../src/agent_bus/core/artifacts.py#L75) registra una indicación de retención, por defecto `until-task-deleted`, y [comprueba el contenido al leerlo](../../../src/agent_bus/core/artifacts.py#L135). La etiqueta por sí sola no demuestra eliminación ni análisis de consumidores. [EventLog](../../../src/agent_bus/core/events.py#L33) recorta historial por antigüedad y cantidad y registra el límite recuperable. Esa política del flujo de eventos no determina cuánto debe sobrevivir la evidencia de una aceptación. Los métodos de limpieza de [Direct](../../../src/agent_bus/workspaces/direct.py#L17) y [Worktree](../../../src/agent_bus/workspaces/worktree.py#L30) no retiran materiales en esas implementaciones. No extrapolar a otros custodios.
+
+**Prueba decisiva.** Un evaluador sin conversación ni workspace original debe poder justificar una aceptación y delimitar lo que ya no puede comprobar. Repetir con evidencia compartida, un enlace externo expirado y una obligación de reproducción aún activa. Medir el [coste de conservación a escala](09-investigacion-persistencia.md#coste-de-conservar-una-aceptación). Siguen abiertos plazos, controles de retirada, formatos y tecnologías.
+
+#### 2.4.8 Efectos externos, restauración y compensación
+
+**Acordada · Alternativa C.** Antes de autorizar una actuación externa sensible o potencialmente irreversible dentro de su control efectivo, Agent Bus debe exigir una estrategia explícita de identificación, observación, recuperación y tratamiento de la incertidumbre. Graduarla según impacto, reversibilidad, duplicación, sensibilidad de los recursos y capacidades reales del destino. Puede bastar una detención segura con intervención humana. Si la protección es insuficiente, restringir la vía mediada o pedir una decisión competente dentro de la política. Escalar no permite saltarse una prohibición.
+
+**Caso Odoo.** El destinatario procesa el comprobante. Se pierde la respuesta y se restaura un corte previo al envío. La base restaurada es compatible tanto con un envío consumado como con uno que nunca salió. Ningún análisis exclusivo de esa base distingue ambas historias. Restaurar tampoco detiene al emisor anterior ni a sus colas.
+
+| Alternativa | Consecuencia |
+|---|---|
+| A · Reanudar desde lo pendiente en la copia local | Puede duplicar un efecto irreversible incluso si el nuevo agente ejecuta fielmente el encargo. |
+| B · Exigir resolución humana de toda interrupción | Útil sin garantías técnicas. Añade espera incluso con confirmación concluyente y la intervención humana por sí sola tampoco determina qué ocurrió. |
+| **C · Conciliar por operación y permitir automatización condicionada** | Recuperar la correspondencia demostrable, restringir los efectos inciertos y escalar solo lo que exceda la evidencia o el mandato. Requiere conocer los límites de cada destino. |
+
+**Contrato de recuperación por operación.** Identificar quién puede consultar qué hechos, por qué vías, con qué cobertura y durante cuánto tiempo. Distinguir supresión de transmisiones duplicadas de idempotencia del efecto de negocio. Precisar quién concilia, repara, compensa o recibe el escalamiento, qué prueba necesita y cuándo detenerse. Una política común del proyecto y las capacidades comprobadas de la integración pueden bastar para muchos encargos. Reutilizar referencias, intentos, decisiones y evidencias donde permitan responder esas preguntas. Exigir una prueba de la carencia antes de crear una entidad o interfaz adicional.
+
+**Antes de transmitir.** Cuando la recuperación lo requiera, establecer y preservar la identidad lógica antes de producir el efecto, incluso si la conciliación será manual. Distinguir la intención empresarial de la operación que la realiza, el intento que la ejecuta, cada transmisión y el efecto observado. Una retransmisión mantiene la identidad y exige contenido equivalente según el dominio. Tratar como conflicto el contenido incompatible y comprobar si una identidad nueva duplicaría una intención ya atendida. Vincular emisor, destino, ámbito, referencia estable y versión del contenido. La referencia debe sobrevivir al retroceso local o poder reconstruirse inequívocamente desde una fuente autorizada. Aprovechar registros existentes del dominio cuando basten. Una huella sola puede confundir dos operaciones legítimas de igual contenido. Registrar intención tampoco demuestra envío.
+
+**Descubrimiento y conciliación.** Consultar por identificador resuelve casos conocidos. Si desaparecieron horas de actividad, contrastar el último corte fiable con registros independientes del emisor, middleware o destino hasta cubrir también las entregas tardías. Comprobar alcance, continuidad y lagunas de esas fuentes. Resolver cada caso encontrado no demuestra haber descubierto todos. Si la cobertura es incompleta, conservar intervalo incierto, ámbitos afectados y límites de observación. Restringir las decisiones que dependan de su integridad, aunque la lista local esté vacía.
+
+**Al restaurar.** Antes de reactivar emisores, delimitar el intervalo y los trabajos posiblemente afectados, incluidas operaciones posteriores al corte ausentes de la copia. Contener reintentos, colas y automatizaciones antiguas donde exista control efectivo. Si se perdió la referencia, buscar por fuentes independientes autorizadas y ampliar la restricción al ámbito de posible duplicación hasta identificarlo. Mantener disponibles consultas y trabajo independiente. Si alguna vía escapa al control, declarar el riesgo residual.
+
+| Evidencia disponible | Actuación propuesta |
+|---|---|
+| Procesamiento confirmado para el mismo emisor, operación y versión | Vincular la respuesta y su procedencia, corregir la representación interna bajo autoridad vigente y comprobar que la reparación no dispara otro envío. Conservar el historial de la discrepancia. |
+| Acuse de un intermediario, demora, consulta vacía provisional o respuesta perdida | Registrar solo el hito demostrado. Consultar al custodio competente para el efecto concreto. Mantener incierto lo demás. |
+| Ausencia concluyente de efecto y sin envíos pendientes capaces de producirlo | Reevaluar encargo, versión, autoridad y recursos antes de ejecutar. Un rechazo definitivo requiere atender su causa. |
+| Resultado incierto con deduplicación demostrable de extremo a extremo | Admitir retransmisión autorizada de la misma operación y contenido solo dentro del ámbito y vigencia garantizados, incluso frente a entregas tardías. Confirmar después el desenlace. |
+| Referencias ambiguas, contenido discordante, protección vencida o fuentes contradictorias | Restringir la actuación y escalar. Generar otra referencia para eludir la incertidumbre puede duplicar el efecto. |
+
+**Autoridad y compensación.** Agent Bus gobierna las actuaciones que media y conserva la relación entre intención, intentos, observaciones y decisiones. La integración interpreta el contrato del destino. Odoo acredita su estado interno. El middleware de facturación electrónica se ocupa de la transmisión. Distinguir recepción, transmisión, aceptación técnica, procesamiento empresarial y efecto final. Cada fuente acredita solo los hitos que demuestra según su contrato. Vera podría analizar, supervisar o ayudar a conciliar con acceso autorizado, sin ser infraestructura requerida ni fuente privilegiada de confirmación. El destinatario acredita lo ocurrido en su ámbito. La autoridad de negocio designada por el proyecto decide si procede compensar o puede delegarlo expresamente dentro de límites verificables. El permiso de emitir, restaurar o conciliar no concede esa facultad. Corregir una copia local desactualizada basta si el efecto era el deseado. Una compensación admisible es otra operación vinculada, con justificación, autorización, identidad y confirmación propias. Tiene condiciones y tratamiento de incertidumbre propios. Puede ser parcial, imposible, quedar incierta o provocar consecuencias adicionales que requieran otra decisión. Preservar el efecto original en el historial.
+
+**Límite actual y prueba.** [ExternalCommandRuntime.reconcile](../../../src/agent_bus/runtimes/external.py#L146) permite resolver un intento desconocido con un desenlace terminal aportado por quien llama. Esa transición no consulta al destinatario ni acredita un efecto comercial. El [ensayo de respuesta perdida](07-validacion.md#comprobante-con-respuesta-perdida) debe demostrar por separado contención, conciliación y reparación. Sin una vía de exclusión o deduplicación efectiva y evidencia suficiente, el núcleo no puede prometer ejecución exactamente una vez. Quedan abiertos mecanismos de persistencia, integraciones y políticas de compensación.
+
+**Principios para el futuro manifiesto**
+
+> Recuperar el pasado interno no permite retroceder la realidad externa.
+
+> Antes de producir un efecto, debemos conocer cómo reconocerlo y qué hacer si perdemos la certeza de haberlo producido.
+
+Siguen pendientes los [escenarios materiales](08-decisiones.md#escenarios-para-workspace-y-git), la automatización de bifurcaciones y la medición del [coste de aislamiento](09-investigacion-persistencia.md#economía-del-aislamiento).
+
+#### Revisión transversal de 2.4
+
+Las ocho subdecisiones son compatibles. Se resuelven las aparentes contradicciones delimitando qué se promete y dónde se comprueba. La revisión documental deja estas garantías por demostrar.
+
+| Cruce | Criterio común y límite | Demostración pendiente |
+|---|---|---|
+| 2.4.1 y 2.4.2 | El área es opcional. Si existe, su continuidad lógica exige distinguir las instancias que aún puedan actuar. | Mover el trabajo sin commit y reconocer el retorno de la instancia original. |
+| 2.4.3 y 2.4.8 | La misma exigencia de control efectivo cubre escrituras y envíos tardíos. Dos worktrees pueden compartir base, filestore o canal de salida. | Observar el recurso y el destino durante el relevo, incluso por vías ajenas al bus. |
+| 2.4.4 y 2.4.5 | Una sola evaluación de suficiencia por propósito evita duplicar comprobaciones. Recuperar bytes y reconstruir un entorno responden a preguntas distintas. | Continuar con materiales auténticos y detectar cuándo faltan las condiciones de una prueba histórica. |
+| 2.4.6 y 2.4.7 | La aplicabilidad de la evidencia y su disponibilidad evolucionan por separado. Una aceptación explicable puede haber perdido reproducibilidad. | Atribuir evidencia al candidato integrado y mostrar qué queda comprobable tras una retirada. |
+
+**Límite entre recuperación y retención.** Mientras se dependa de una referencia para descubrir efectos tardíos, su retirada puede invalidar la estrategia de 2.4.8. Revisar esa dependencia bajo 2.4.7. Si la eliminación es obligatoria, registrar la pérdida de cobertura dentro de lo permitido y restringir las actuaciones afectadas. No exigir copias ilimitadas.
+
+**Mínimo para el primer ensayo.** Base conocida, dos ejecutores distinguibles, encargo y relevo autorizados, cambios originales recuperables, contexto suficiente sin conversación, control del recurso, comprobación independiente del candidato y registro de observaciones. El [snapshot actual](../../../src/agent_bus/workspaces/worktree.py#L33) consulta dos referencias HEAD, insuficientes para demostrar la preservación de cambios locales. Las [cuatro pruebas independientes](11-plan-experimental.md) aíslan las carencias antes del relevo Odoo completo. No se exige resolver primero toda la agenda de persistencia.
+
+### 2.5 Persistencia, memoria operativa y conocimiento externo
+
+**Acordada · Alternativa C.** Agent Bus identifica y gobierna las dependencias de información necesarias para cumplir los compromisos del trabajo. Los participantes y verificadores deben declarar las dependencias que solo ellos pueden reconocer. El núcleo no puede deducirlas todas a partir de un historial de consultas. Se conserva la autonomía editorial y tecnológica de las fuentes.
+
+| Alternativa | Consecuencia |
+|---|---|
+| A · Mantener solo referencias externas para el conocimiento consultado | Evita duplicación. Una referencia mutable o caducada puede impedir justificar una decisión. |
+| B · Copiar por defecto cada fuente al expediente | Facilita la consulta histórica a costa de duplicación, exposición y versiones divergentes. Puede exceder el permiso de conservación. |
+| **C · Conservar según dependencia y compromiso** | Usar una referencia versionada cuando su custodia y acceso basten. Cuando sean insuficientes, asegurar el mínimo soporte autorizado que permita cumplir la garantía o explicitar la limitación antes de asumirla. |
+
+**Responsabilidades.** La persistencia responde por los registros y contenidos que confirma. El proyecto gobierna estado, autoridad y decisiones. La memoria operativa vincula esas fuentes, conserva aportaciones originales con procedencia y regenera vistas para cada responsabilidad. La fuente editorial externa gobierna publicación, sustitución y retirada del conocimiento. El proyecto determina su aplicabilidad. Una misma infraestructura puede cumplir varias funciones. Las matrices siguientes precisan contratos y fallos.
+
+**Memoria operativa e institucional.** La primera permite continuar un encargo. La segunda reúne conocimiento reutilizable de la organización, proyecto o dominio. Agent Bus facilita capturar y consultar un descubrimiento con autor, procedencia, condiciones de acceso y evidencia, y proponer su promoción. El responsable editorial decide qué valida, publica, sustituye o retira. Una observación local conserva su alcance original aunque inspire una regla más amplia.
+
+| Relación con la fuente | Compromiso proporcional |
+|---|---|
+| Consultada | La consulta por sí sola no obliga a retener la fuente. Aplicar las obligaciones de registro pertinentes. |
+| Orientativa | Conservar la referencia si ayuda a continuar. Su ausencia por sí sola no bloquea el encargo. |
+| Determinante para decidir | Identificar versión, condición aplicable, fundamento utilizado y autoridad de la decisión durante el plazo autorizado. |
+| Necesaria para reexaminar o reproducir | Asegurar el acceso o soporte autorizado suficiente para la afirmación y el propósito comprometidos según 2.4.5 a 2.4.7. |
+
+Una misma fuente puede cumplir funciones distintas según la afirmación. Ante pérdida o revocación, reevaluar por separado explicación, reexamen, reproducción, reutilización y continuidad. Una referencia o huella superviviente no acredita disponibilidad. Admitir una alternativa solo si está autorizada y es suficiente. Restringir el paso dependiente y hacer visible la garantía perdida.
+
+**Caso discriminante.** Una aceptación Odoo usó una regla de redondeo publicada fuera del proyecto. Al sustituirla, conservar el fundamento histórico permitido y comprobar la regla vigente antes de otra emisión. Si cae la fuente, distinguir una copia autorizada para auditoría de una regla válida para actuar hoy. Si se pierde la vista compacta, regenerarla desde registros accesibles. Si se pierde el diagnóstico original, señalar la laguna y atribuir cualquier reconstrucción posterior a su nuevo autor. Continuar el trabajo independiente.
+
+**Independencia.** El núcleo debe poder coordinar sin Obsidian, Ops Brain ni inferencia, con soportes que satisfagan las garantías requeridas sin imponer un motor concreto. Registrar las dependencias particulares en el encargo que las exige. Como evolución futura, localizar trabajos, resultados y aceptaciones potencialmente afectados por un cambio de fuente. La evaluación funcional compete a responsables y verificadores del dominio. Una alerta no invalida automáticamente la decisión histórica.
+
+**Selección prioritaria.** Filtrar primero por autorización y ámbito. Preservar restricciones obligatorias, criterios de aceptación, operaciones inciertas y decisiones vigentes pertinentes. Ordenar lo demás por aplicabilidad, relevancia y presupuesto. Si falta espacio para lo indispensable, reducir la responsabilidad o detener el paso afectado. Aumentar el número de decisiones recientes sigue dejando fuera obligaciones antiguas y puede reincorporar instrucciones sustituidas.
+
+**Contraste y coste.** [AgentRunner](../../../src/agent_bus/worker/runner.py#L119) incluye las tres últimas decisiones recibidas. Una regla vigente anterior puede quedar fuera. Comparar el recorrido actual con una selección determinista por obligación y vigencia, sin caché, conversación ni inferencia auxiliar. Retirar por separado la vista, una aportación original y el acceso a la regla. Medir qué se recupera, qué se bloquea justificadamente, tokens, tiempo hasta la primera acción útil y coste total de custodia y reconstrucción según la [investigación existente](09-investigacion-persistencia.md). Probar primero las referencias y soportes disponibles. Mantener abiertas la investigación económica, la selección contextual, los formatos compactos y la recuperación progresiva. Los [ensayos de dependencia](07-validacion.md#dependencias-de-información) no requieren diseñar un sistema independiente de memoria.
+
+**Principio para el futuro manifiesto**
+
+> **La inteligencia puede contratarse, sustituirse y renovarse. El conocimiento adquirido por la organización debe permanecer bajo su gobierno.**
+
+### 2.6 Verificación, aplicación y destinos externos
+
+**Acordada · Alternativa C.** Agent Bus gobierna los requisitos de verificación, autorización y trazabilidad. El componente capaz de producir el efecto comprueba e impone las condiciones bajo su control. Situar la última barrera tan cerca del efecto como sea posible, preferentemente en el destino o en una vía obligatoria que pueda impedir actuaciones incompatibles. Declarar vías alternativas y condiciones sin cobertura. Si el riesgo excede la protección demostrable, restringir la actuación mediada.
+
+| Alternativa | Consecuencia |
+|---|---|
+| A · Confiar en la declaración del ejecutor | Permite registrar trabajo externo con escasa integración. La declaración sola resulta insuficiente para garantizar una publicación protegida. |
+| B · Hacer que el núcleo verifique y aplique cada cambio | Unifica el recorrido administrado, pero exige acceso directo a cada destino y conocimiento de cada dominio. Limita la coordinación de ejecutores externos. |
+| **C · Exigir garantías en el punto de aplicación y admitir ejecución delegada** | Agent Bus gobierna las condiciones de la vía mediada. El verificador fundamenta la afirmación, el aplicador autorizado controla la actuación y el destino aporta la confirmación disponible. Hay que declarar qué vías eluden ese control. |
+
+**Responsabilidades.** El verificador identifica criterio, versión, condiciones, procedimiento, resultado y límites. La autoridad competente determina si la evidencia basta y quién puede aplicar qué versión, sobre qué recurso y bajo qué condiciones. Una política vigente puede cubrir actos ordinarios. Separar estas funciones exige actores diferentes solo cuando la independencia comprometida lo requiera. La aceptación del trabajo, el permiso de aplicar y la constatación del efecto conservan significados distintos. El encargo puede requerir observar el efecto antes de aceptar.
+
+**Correspondencia exigible.** Para cada aplicación sensible, vincular operación, actor, mandato, criterios, evidencia, restricciones, base, destino y versiones verificada, autorizada y efectivamente aplicada. Si falta confirmación, mantener explícita la incógnita. Distinguir la decisión que concede permiso, la comprobación de vigencia, la imposición al actuar y la confirmación posterior. Ni leer antes ni comprobar después acredita por sí solo que se excluyó una interferencia durante la escritura.
+
+**Antes de producir el efecto.** El aplicador comprueba mandato vigente, identidad del candidato, destino y precondiciones relevantes. Si cambia la base, determinar qué evidencia y permiso siguen siendo aplicables. Si se genera otra integración, comprobar las propiedades del conjunto. Una lectura previa deja margen para cambios concurrentes. Cuando sea indispensable excluirlos, exigir una condición efectiva en el destino o protección equivalente. Si falta, restringir la actuación sensible. Las vías externas solo observables permiten registrar hechos con su procedencia y límites.
+
+**Después.** Relacionar la versión autorizada con la efectivamente aplicada mediante recibo o lectura atribuible. Si el destino transforma el candidato, exigir evidencia de la correspondencia relevante para la afirmación. Observar después otra versión por sí solo no distingue un rechazo de una aplicación seguida de otro cambio. Conservar la incertidumbre y conciliar. Publicar código en Git tampoco acredita que una instancia Odoo lo esté ejecutando.
+
+**Alcance por efecto.** El productor identifica la entrega, el verificador acredita sus comprobaciones y la autoridad delimita lo permitido. Git acredita la integración en la referencia observada, la infraestructura el despliegue, la instancia Odoo la actualización y el verificador de dominio el comportamiento funcional. La autoridad del objetivo decide la aceptación según sus criterios. El encargo determina qué hitos necesita. Un cierre administrativo solo acredita el estado registrado.
+
+**Contraste estático.** [BranchIntegrator._publish](../../../src/agent_bus/worker/integrator.py#L853) contrasta la rama y la base prevista cuando se proporciona, usa una fusión de avance rápido y compara referencia, HEAD y árbol con la integración. [TaskManager.finish_integration](../../../src/agent_bus/core/tasks.py#L562) registra el cierre desde estados distintos de `done` sin comprobar por sí mismo esos hechos. Son garantías distintas. El [ADR-003](08-decisiones.md#adr-003--separar-cierre-aceptación-y-permiso-de-aplicar) sigue propuesto.
+
+**Investigación prioritaria.** Distinguir avance rápido de exigencia de base exacta y contrastar el cierre por HTTP y por llamada interna. Quedan pendientes los [ensayos del flujo completo](07-validacion.md#publicación-condicionada-y-cierre-administrativo). El contraste externo de comandos comunicado por el operador no clasifica un defecto de Agent Bus ni selecciona una corrección.
+
+### 2.7 Urdivo, clientes y ecosistemas de dominio
+
+**Acordada · Alternativa C.** Según la facultad expresamente concedida, Urdivo puede actuar como autoridad reconocida, custodio de decisiones, verificador especializado o canal de interacción humana. Agent Bus gobierna las condiciones de reconocimiento de consecuencias sobre el trabajo delegado. La confianza se limita al proyecto, actuación y condiciones autorizadas. Distinguir sistema emisor, actor que decidió y fundamento de su autoridad.
+
+| Alternativa | Consecuencia |
+|---|---|
+| A · Urdivo gobierna el flujo común | Facilita una experiencia integrada, pero una decisión operativa dependería de ese producto incluso para clientes sin interfaz gráfica. |
+| B · El núcleo incorpora los flujos de cada producto | Centraliza su ejecución a costa de introducir semántica fiscal, editorial o de desarrollo en cada instalación. |
+| **C · Autoridad por ámbito y contratos comunes de coordinación** | Urdivo gobierna su experiencia y sus objetos propios. Agent Bus gobierna el trabajo delegado. Los sistemas de dominio conservan sus reglas, datos y efectos. Exige identificar qué fuente prevalece para cada hecho. |
+
+**Autonomía.** Urdivo conserva investigación, creación desde ideas, artefactos, colaboración humana, organización, navegación, comparación y revisión como responsabilidades de producto, con distinto grado de implementación. Agent Bus debe coordinar sin Urdivo y Vera podrá interactuar directamente bajo su propio mandato. Urdivo puede solicitar decisiones en nombre de un actor identificable. Si una anotación fundamenta una aceptación, asegurar la custodia necesaria según 2.5. Una intención de decisión delegada queda pendiente hasta comprobar su registro por la autoridad competente. Una revisión local confirmada puede existir independientemente. El acceso a la interfaz no concede facultades adicionales. Una persona, un servicio y quien delegó pueden ser sujetos distintos.
+
+**Modalidades.** Un proyecto independiente puede operar con autoridad local. Para integrar trabajo elegido, acordar su alcance, correlacionar identidades y versiones y resolver actuaciones en curso antes de confirmar qué sistema gobierna cada decisión. Una desconexión posterior conserva esa distribución. Permitir trabajo local autorizado sin reactivar facultades transferidas. Mantener referencias e historial en ambos lados sin dos escritores independientes de la misma decisión vinculante.
+
+**Contrato mínimo.** El cliente identifica proyecto, actor, intención, objeto y versión observada cuando corresponda. El bus devuelve el resultado atribuible, su alcance y las discrepancias. Ante pérdida de respuesta, consultar la operación antes de repetirla. Al reconectar, contrastar identidad, intención, revisión esperada, vigencia, mandato y conflictos. La última escritura recibida no decide la precedencia. Exigir autorización, idempotencia y trazabilidad equivalentes para la misma operación en Urdivo, CLI, HTTP y MCP. Ante una vista obsoleta, refrescar y exigir nueva decisión si cambió el objeto autorizado. Los clientes pueden ofrecer capacidades distintas conservando el significado de cada acción compartida. El rechazo debe mantenerse por cualquier vía gobernada con las mismas condiciones.
+
+**Dominio e independencia.** Odoo determina sus registros de negocio y el middleware acredita las transmisiones observadas. Una integración traduce esas observaciones a evidencia con procedencia. Un requisito fiscal puede bloquear el encargo que lo necesita sin afectar a una revisión de texto. Si cae el bus, pueden continuar borradores locales identificados como tales. Si cae Urdivo, otro cliente autorizado debe poder consultar y continuar el trabajo común. Si falta un verificador especializado, limitar el paso que lo exige.
+
+**Emisión, reconocimiento y aplicación.** La autoridad competente emite el dictamen. Agent Bus comprueba si satisface el criterio concreto conservando significado, alcance, objeto, versión, actor, procedencia, vigencia e independencia. Si basta, se evita una segunda intervención humana equivalente. El aplicador impone las condiciones del efecto conforme a 2.6 y documenta lo ocurrido. Una aprobación de la integración de A y B no aprueba automáticamente cada componente ni permite publicar.
+
+**Prioridad experimental.** Distinguir operación lógica, actor, sesión, canal y transmisión. Una sesión autorizada puede recuperar un desenlace previo bajo sus permisos actuales sin heredar los del originador. Evaluar por operación la necesidad de identidad durable entre sesiones y clientes. Conservar el ámbito de sesión donde protege recursos o accesos. Véanse el [contraste](10-urdivo.md) y el [plan de aceptación](11-plan-experimental.md).
+
+**Principio para el futuro manifiesto**
+
+> **La interoperabilidad debe permitir compartir el trabajo, las decisiones y el conocimiento sin exigir que los sistemas renuncien a su autonomía.**
+
+#### Revisión final de coherencia del punto 2
+
+- **Contradicciones fundamentales.** Ninguna identificada que impida experimentar. La autoridad local de Urdivo y el gobierno del encargo delegado son compatibles al delimitar objeto y efecto. La ejecución opcional de 2.1 limita las garantías exigibles fuera de vías controladas.
+- **Garantías sin demostrar.** Preservación antes del commit, exclusión efectiva del participante sustituido, conciliación sin duplicar y recuperación de decisiones sin ampliar autoridad. Los contratos de 2.3 y la custodia de 2.5 condicionan lo que puede probarse.
+- **Duplicaciones relevantes.** Conservar ambos repositorios, persistencias e implementaciones independientes. Compartir primero experiencia, escenarios y criterios de conformidad. Vigilar dobles asignaciones, limpiezas, reintentos y aprobaciones del mismo objeto. La convergencia técnica requiere evidencia de necesidad.
+- **Dependencias experimentales.** Observadores independientes del ejecutor, cortes reproducibles y recursos sintéticos. Ningún ensayo requiere integrar Urdivo, contratar inferencia ni resolver antes los ADR.
+
+#### Estado de las fronteras del punto 2
+
+Las fronteras están acordadas. Las garantías descritas siguen sujetas a comprobación. Las dos matrices siguientes mantienen las responsabilidades, dependencias, garantías, fallos y pruebas por componente.
 
 | Frontera | Pregunta que discrimina las alternativas |
 |---|---|
-| 2.4 · Workspace y Git | Naturaleza e identidad acordadas. En revisión el aislamiento efectivo por recurso en 2.4.3. |
-| 2.5 · Persistencia, memoria operativa y conocimiento externo | ¿Qué puede regenerarse y qué debe conservarse en origen? Contrastar una vista perdida con una aportación original retirada. Obsidian puede presentar el conocimiento y Ops Brain transportar referencias si se demuestra la necesidad. |
-| 2.6 · Verificación, aplicación y destino | ¿Quién acredita la versión comprobada, el permiso de aplicar y el efecto cuando se pierde la respuesta? Probar un destino con consulta y otro sin ella. |
-| 2.7 · Urdivo, otros clientes y dominio | ¿Qué debe seguir funcionando al cerrar Urdivo o cambiar de metodología? Contrastar la misma decisión desde otro cliente sin introducir reglas de Codec u Odoo en el núcleo. |
+| 2.4 · Workspace y Git | Acordadas 2.4.1 a 2.4.8. Resultados parciales en E1, E2 y E3. |
+| 2.5 · Persistencia, memoria operativa y conocimiento externo | Acordada la custodia según dependencia efectiva. Pendiente comprobar la recuperación y la degradación de garantías. |
+| 2.6 · Verificación, aplicación y destino | Acordada la imposición cercana al efecto. Pendientes las pruebas de concurrencia y cierre. |
+| 2.7 · Urdivo, otros clientes y dominio | Acordado el reconocimiento acotado de decisiones externas. E4 contrastó dos clientes HTTP sintéticos. Queda pendiente la interoperabilidad con productos reales. |
 
 #### Matriz de responsabilidades y contratos mínimos
 
@@ -518,7 +841,7 @@ Estas fronteras distinguen funciones que una persona o un módulo pueden reunir.
 | 08 · Memoria operativa | Prepara continuidad y preserva aportes originales. No cambia permisos ni sustituye comprobaciones. | El estado gobierna obligaciones, el autor responde por su nota y cada evidencia respalda solo su afirmación. La vista derivada es regenerable. | Recibe responsabilidad, acceso y presupuesto. Devuelve mínimo crítico, lagunas y referencias vigentes autorizadas. | Requiere fuentes conservadas y reglas de acceso. Opcionales Markdown físico, caché e inferencia auxiliar. |
 | 09 · Conocimiento externo | Aporta procedimientos y conocimiento reutilizable. No impone instrucciones por aparecer en una búsqueda. | El custodio publica, versiona y retira. El proyecto determina aplicabilidad. | Resolver referencia, versión, origen, alcance y vigencia con acceso autorizado. | Requiere fuente identificable cuando se invoca. Opcionales bóveda, buscador y Ops Brain. |
 | 10 · Git | Identifica objetos, bases e historial y actualiza referencias bajo sus reglas. No acredita aceptación ni conserva automáticamente cambios locales. | Objetos del repositorio y valor observado de cada referencia en su origen. | Leer base y candidato, comparar, actualizar con precondición cuando proceda y releer destino. | Requiere repositorio para trabajo Git. Opcionales remoto y worktree adicional. |
-| 11 · Urdivo | Presenta colaboración, diferencias y acciones humanas. No mantiene una segunda titularidad operativa. | Preferencias y vistas propias. La decisión pertenece al actor identificado y su registro operativo al bus. | Leer vista autorizada, enviar intención atribuida sobre versión conocida y consultar resolución. | Requiere una vía autenticada para operar sobre el bus. Opcionales sesiones de agente y acceso directo a herramientas. |
+| 11 · Urdivo | Origina proyectos y artefactos, organiza tareas, prepara propuestas y registra revisiones locales. | Objetos y decisiones de su ámbito. Puede emitir decisiones vinculantes dentro del mandato que Agent Bus reconoce para el encargo. | Vincular referencias y revisiones sin reinterpretar al actor. Consultar antes de repetir. | Autónomo para trabajo local. Requiere una vía autorizada para actos gobernados por el bus. |
 | 12 · Destino externo | Aplica o rechaza un cambio real. No decide por ello el cumplimiento del objetivo. | Estado efectivo del recurso y recibos emitidos bajo sus propias reglas. | Recibe acción autorizada, recurso, versión y correlación. Expone recibo o lectura de comprobación si dispone de ellos. | Requiere vía autorizada de aplicación. Opcionales deduplicación nativa, consulta por operación y reversión. |
 
 Git puede ser además un destino cuando se actualiza una rama protegida. Un workspace puede contener un repositorio. Esas coincidencias no convierten una reserva del bus en protección del sistema de archivos. Una regla de Odoo puede ser obligatoria para un encargo de Codec aunque carezca de sentido en el núcleo general.
@@ -539,7 +862,7 @@ La primera columna de comportamiento indica el máximo exigible **cuando se cont
 | 08 · Memoria operativa | Puede mostrar fuentes y huecos. Ningún resumen recupera una observación jamás preservada. | Regenerar lo derivado, señalar originales perdidos y detener solo el paso que los requiere. | Rehacer la vista sin caché ni modelo auxiliar, con revocación, resultado negativo y operación incierta. | [Decisiones](../../../src/agent_bus/core/decisions.py#L14) y [cursor de eventos](../../../src/agent_bus/core/events.py#L166) aportan historia. Avanzar un cursor no preserva el workspace ni prueba que el contexto sea suficiente. |
 | 09 · Conocimiento externo | El custodio controla la publicación. El consumidor debe comprobar vigencia y acceso. | Usar una versión conservada solo si sigue autorizada y aplicable. Suspender el paso dependiente si es imprescindible. | Desconectar la bóveda y retirar una regla. Sigue una tarea ajena y se bloquea el uso de la regla retirada. | [Configuración de proyecto](../../../src/agent_bus/core/bus.py#L1681) y referencias permiten aportar contexto. Falta verificar retirada y procedencia entre sistemas. [Ops Brain](02-ops-brain.md) queda como opción de transporte si surge necesidad entre máquinas. |
 | 10 · Git | Puede comprobar identidad de contenido y cambios de referencia en el repositorio consultado. | Preservar candidato y volver a comprobar la base. Una tarea documental independiente puede seguir. | Aceptar un informe identificado por huella sin repositorio y rechazar una integración cuya base cambió. | [Integración del flujo](../../../src/agent_bus/workflows/runner.py#L98) consulta Git y usa evidencia ligada al SHA. Queda demostrar la ruta equivalente para un entregable ajeno a Git. |
-| 11 · Urdivo | Puede presentar la última respuesta conocida e indicar su antigüedad. | Si se cierra, consultar por otra vía con identidad propia. Al volver, refrescar antes de reenviar. | Cerrar la interfaz tras una decisión, leerla por otra vía y rechazar una acción desde una vista obsoleta. | [HTTP](../../../src/agent_bus/core/bus.py#L786) y [MCP](../../../src/agent_bus/mcp/server.py#L493) ofrecen entradas. No se identificó adaptador nominal en el Python de Agent Bus. Esta propuesta no evalúa la implementación interna de Urdivo. |
+| 11 · Urdivo | Condiciona la revisión local al commit y revisión esperados. | Al desconectar conserva su autoridad local, sin asumir el mandato del bus. | Probar dos clientes, pérdida de respuesta y sustitución del candidato. | [Contraste de ambos productos](10-urdivo.md). Las entradas [HTTP](../../../src/agent_bus/core/bus.py#L786) y [MCP](../../../src/agent_bus/mcp/server.py#L493) requieren pruebas de equivalencia. |
 | 12 · Destino externo | Solo su control de escritura impide acciones por vías alternativas. La deduplicación depende de su contrato. | Si se pierde la respuesta, consultar el efecto. Sin prueba suficiente, mantenerlo incierto y escalar antes de repetir. | Simular aplicación con respuesta perdida y luego un destino sin consulta. Exigir un único efecto comprobado en el primero y bloqueo del reintento ciego en el segundo. | [BranchIntegrator](../../../src/agent_bus/worker/integrator.py#L489) contempla integración realizada con reconciliación pendiente. Faltan garantías específicas para cada otro destino. |
 
 #### Pruebas de independencia de 2.1 pendientes de ejecución
