@@ -58,7 +58,7 @@ done
 import base64, io, xlsxwriter
 loc = env['stock.warehouse'].search([('company_id','=',env.company.id)],limit=1).lot_stock_id
 a,b = env['product.product'].create([dict(name='Prueba Codec '+x,default_code='CODEC-'+x,is_storable=True) for x in 'AB'])
-def check(name):
+def check(name, *, conflict=False):
     inv=env['stock.inventory'].create(dict(name='Ajuste ficticio',location_id=loc.id,filter='partial',company_id=env.company.id))
     stream=io.BytesIO()
     with xlsxwriter.Workbook(stream,{'in_memory':True}) as book:
@@ -68,18 +68,18 @@ def check(name):
     wiz=env['stock.inventory.import.wizard'].create(dict(inventory_id=inv.id,location_id=loc.id,file_name='conteo.xlsx',file=base64.b64encode(stream.getvalue())))
     action=wiz.action_import()
     lines=[(l.product_id.default_code,l.product_qty) for l in inv.line_ids]
-    if name == b.name:
-        assert not lines, "Conflicting row imported"
+    if conflict:
+        assert not lines, f"Conflicting row imported: {name!r} -> {lines!r}"
         assert action.get('params',{}).get('type') == 'warning'
-        message = str(inv.message_ids[:1].body)
+        message = ' '.join(str(inv.message_ids[:1].body).split())
         assert 'CODEC-A' in message and b.name in message and 'fila 2' in message.lower()
     return lines
 assert check(a.name)==[('CODEC-A',17)]
 assert check('Prueba  Codec A')==[('CODEC-A',17)]
-conflict=check(b.name)
+check(b.name, conflict=True)
+check('Prueba  Codec B', conflict=True)
 env.cr.rollback()
-assert not conflict, 'Conflicting row imported'
-print('ORM conflict blocked')
+print('ORM exact and spaced conflicts blocked')
 PY
 pg_ctl -D /tmp/pg -m fast -w -t 15 stop
 trap - EXIT
@@ -97,7 +97,7 @@ def report(code: int, output: bytes) -> Data:
         code == 0
         and len(counts) == 2
         and counts[0] == counts[1] >= 52
-        and "ORM conflict blocked" in text
+        and "ORM exact and spaced conflicts blocked" in text
         and text.strip().endswith("Private cluster stopped")
     )
     return dict(

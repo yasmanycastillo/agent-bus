@@ -7,13 +7,14 @@ from agent_bus import ticket, ticket_odoo
 from agent_bus.cli.main import app
 
 GOOD = b"odoo.tests.result: 0 failed, 0 error(s) of 52 tests\n"
-END = b"ORM conflict blocked\nPrivate cluster stopped\n"
+END = b"ORM exact and spaced conflicts blocked\nPrivate cluster stopped\n"
 
 
 def test_odoo_requires_both_suites_excel_and_shutdown():
     assert ticket_odoo.report(0, GOOD * 2 + END)["status"] == "passed"
     for output in (
         GOOD + END,
+        GOOD * 2 + b"ORM conflict blocked\nPrivate cluster stopped\n",
         GOOD * 2,
         GOOD * 2 + END.splitlines()[0],
         GOOD * 2 + END.splitlines()[1],
