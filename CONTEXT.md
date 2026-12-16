@@ -2,11 +2,11 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## H31 · deterministic calibration complete, live authorization pending
+## H31 · four natural runs authorized, first B2 awaiting operator start
 
 [H31 frozen synthetic rules](docs/research/consolidacion/31-reglas.md) define two paired tasks and a separate controlled correction. [Operator guide and budget](docs/research/consolidacion/31-h31.md) · [Five deterministic runs](docs/research/consolidacion/31-evidencia.json). Both pairs and the separate correction finished with 37/37 each. Human decisions were simulated. Detached demo C2-1-d32f20cbf1 remains available for inspection and decision. Supervisor loss and insufficient balance preserve progress without automatic retry. Lab tests passed 25/25 and product tests passed 1,603 with one skip. H25 and H28 archives verified.
 
-Four natural jobs (B2, C2, C2, B2) and a separate control remain ready with zero Claude calls. Stop before live use. Await explicit approval of 320,000 nominal tokens, with a separate 80,000 proposal for the control. Per-call overrun remains possible. Human comprehension, useful time saved, real correction and economic benefit remain unmeasured. ADR-004 stays Proposed.
+Four natural jobs (B2, C2, C2, B2) and a separate control remain ready with zero Claude calls. The operator authorized only the four natural runs for 320,000 nominal tokens (80,000 each). Start B2-1-50407ca8a4 from the operator's authenticated Max shell. The assistant shell lacks the two role authorizations. Consult status before starting and never repeat an uncertain action. The separate 80,000 control remains unauthorized. Per-call overrun remains possible. Human comprehension, useful time saved, real correction and economic benefit remain unmeasured. ADR-004 stays Proposed.
 
 ## H28 · closed and accepted
 
