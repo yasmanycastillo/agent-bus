@@ -45,6 +45,11 @@ def response(data):
 
 
 def test_plan_and_consent(project, monkeypatch):
+    config = project.parent / "xdg"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
+    (config / "git").mkdir(parents=True)
+    (config / "git/ignore").write_text("local-only\n")
+    (project / "local-only").touch()
     cli = CliRunner()
     result = cli.invoke(app, ["resolver", "Corrige calc.py", "--plan"])
     assert (

@@ -26,9 +26,13 @@ from agent_bus.ticket_runtime import BUDGET, LIMIT, MODEL, Data, require
 
 
 def git(root: Path, *args: str) -> str:
+    # Respect the operator's standard ignore file without loading global Git commands.
+    config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+    excludes = ["-c", f"core.excludesFile={config / 'git/ignore'}"] if args[0] == "status" else []
     result = subprocess.run(
         [
             "git",
+            *excludes,
             "-c",
             "core.hooksPath=/dev/null",
             "-c",

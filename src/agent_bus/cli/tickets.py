@@ -64,6 +64,7 @@ def launch(home: Path, d: Data) -> None:
                 "PATH",
                 "DBUS_SESSION_BUS_ADDRESS",
                 "XDG_RUNTIME_DIR",
+                "XDG_CONFIG_HOME",
                 "DISPLAY",
                 "WAYLAND_DISPLAY",
                 "LANG",
