@@ -2,6 +2,10 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## H25 · both measured runs held
+
+[Results 27](docs/research/consolidacion/27-h25.md) supersede the launch instructions below. Both reviewers returned usage over the nominal cap before a verdict was recorded. No independent quality result or acceptance. Preserve both folders and the verified private archive. Do not retry these runs. B2 included a guided exchange before review. Human attention, useful autonomy and marginal billing remain unknown.
+
 ## H25 · Max authorization
 
 The operator reports one Max account with usage credits enabled. [Card 26](docs/research/consolidacion/26-h25.md) now includes dedicated local zsh authorization for two role tokens on the same account. This is shared billing, not independent principals. The failed pre-launch command did not start C2. The dedicated terminal returned ready after both distinct OAuth values passed local CLI checks. Keep that terminal open and do not reissue tokens automatically. Authorization alone does not establish model access or billable usage. C2 first, B2 second.
