@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -219,11 +220,12 @@ def _test(root: Path) -> Data:
     )
 
 
-def _compose(data: Data) -> Data:
+def _compose(data: Data, suite: Callable[[Path], Data] | None = None) -> Data:
+    run_tests = suite or _test
     result: Data = dict(
         status="environment_error",
         published_sha=None,
-        command=COMMAND,
+        command=COMMAND if suite is None else None,
         python=platform.python_version(),
         platform=platform.system(),
         isolation="temporary clone",
@@ -259,17 +261,23 @@ def _compose(data: Data) -> Data:
                     status="insufficient",
                     reason="empty diff or strict artifact policy requires separate proof",
                 )
-            result["suite"] = _test(root)
+            result["suite"] = run_tests(root)
+            if suite is not None:
+                result["command"] = result["suite"]["command"]
             status = result["suite"]["status"]
             if _git(root, "write-tree") != tree or _git(root, "diff", "--name-only"):
                 return dict(result, status="insufficient", reason="tests mutated tracked files")
             if changed and status == "passed":
                 _git(root, "--literal-pathspecs", "restore", "--source=" + base, "--", *changed)
-                result["original"] = _test(root)
+                result["original"] = run_tests(root)
                 status = result["original"]["status"]
             if status != "passed":
                 return dict(
-                    result, status=status, reason="unittest failure, error or incomplete discovery"
+                    result,
+                    status=status,
+                    reason="unittest failure, error or incomplete discovery"
+                    if suite is None
+                    else "isolated suite failed or incomplete",
                 )
             gate = BranchIntegrator(root).gatekeeper.evaluate(
                 ReviewRequest(
@@ -434,7 +442,15 @@ def setup_verification(bus: MessageBus) -> None:
 
             if not await bus.db.transaction(reserve):
                 data, replay = await bus.db.transaction(load, write=False)
-        report = None if replay else await asyncio.to_thread(_compose, data)
+        # Installed by the local coordinator only. A request cannot select a command.
+        suite = getattr(bus.app.state, "isolated_suite", None)
+        report = None
+        if not replay:
+            report = (
+                await asyncio.to_thread(_compose, data, suite)
+                if suite
+                else await asyncio.to_thread(_compose, data)
+            )
         after = await asyncio.to_thread(_snapshot, data)
 
         def finish(c: sqlite3.Connection) -> Data:

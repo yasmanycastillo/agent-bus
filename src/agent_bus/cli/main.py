@@ -434,6 +434,10 @@ def workflow_compile(yaml_file: str | None, name: str | None, instance: str, adv
 
 from agent_bus.cli.guided_run import run_command, workflow_advance  # noqa: E402
 
+from agent_bus.cli.tickets import resolver, ticket  # noqa: E402
+
+app.add_command(resolver)
+app.add_command(ticket)
 app.add_command(run_command)
 workflow.add_command(workflow_advance)
 
