@@ -4,7 +4,7 @@ Agent Bus records and governs work performed by independent agents and runtimes.
 
 ## H25 · both measured runs held
 
-[Results 27](docs/research/consolidacion/27-h25.md) supersede the launch instructions below. Both reviewers returned usage over the nominal cap before a verdict was recorded. No independent quality result or acceptance. Preserve both folders and the verified private archive. Do not retry these runs. B2 included a guided exchange before review. Human attention, useful autonomy and marginal billing remain unknown.
+[Results 27](docs/research/consolidacion/27-h25.md) supersede the launch instructions below. Both reviewers returned usage over the nominal cap before a verdict was recorded. No independent quality result or acceptance. Preserve both folders and the verified private archive. Do not retry these runs. B2 included a guided exchange before review. The operator waited for the producer, reported no discomfort with the SHA transfer, found B2 too brief to switch tasks and expressed no preference between modes. Attention duration and marginal costs remain unmeasured.
 
 ## H25 · Max authorization
 
