@@ -4,7 +4,7 @@ Agent Bus records and governs work performed by independent agents and runtimes.
 
 ## H28 · awaiting human decisions
 
-[Results 29](docs/research/consolidacion/29-h28.md) supersede the preparation entry. Both live arms reached 129/129 on their first deliveries. C2 reached G without publication. A verified private snapshot precedes operator decisions and activity observations. The operator reported copying both SHA and verdict in C2. Counters measure validated manual commands only. Do not claim zero operator transfers or infer attention savings. Do not rerun either arm.
+[Results 29](docs/research/consolidacion/29-h28.md) supersede the preparation entry. Both live arms reached 129/129 on their first deliveries. C2 reached G without publication. A verified private snapshot precedes operator decisions and activity observations. The operator clarified that both manual transfers (SHA and verdict) occurred in B2 only. C2 ran to evaluation without manual transfers, consistent with the log. Attention savings remain unmeasured. Do not rerun either arm.
 
 ## H28 · preparation
 
