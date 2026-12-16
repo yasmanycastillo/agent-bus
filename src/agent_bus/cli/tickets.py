@@ -112,7 +112,7 @@ def correct(
     runtime.preflight()
     click.echo(
         f"Una entrega y una revisión adicionales. Saldo nominal {BUDGET - d['spent']} tokens. "
-        "Misma cuenta y alcance. Se exigirán pytest y Ruff. Sin publicación."
+        f"Misma cuenta y alcance. Se exigirán {'Odoo' if d.get('inventory18') else 'pytest'} y Ruff. Sin publicación."
     )
     if not authorized:
         click.confirm(
@@ -136,6 +136,8 @@ def correct(
             "reports",
         )
     }
+    if d.get("inventory18"):
+        renewed["inventory18"] = True
     renewed.update(
         state="iniciando",
         request=reason,
@@ -229,17 +231,34 @@ def show(d: Data) -> None:
 @click.argument("problema")
 @click.option("--archivo", multiple=True, help="Archivo Python editable, relativo a la raíz.")
 @click.option("--prueba", multiple=True, help="Prueba pytest del proyecto, relativa a la raíz.")
+@click.option("--inventario18", is_flag=True, help="Piloto local de importación Excel en Odoo 18.")
 @click.option("--plan", is_flag=True, help="Solo muestra el alcance. Sin agentes ni consumo.")
 @click.option(
     "--autorizar", is_flag=True, help="Autoriza el envío y gasto sin pregunta interactiva."
 )
 def resolver(
-    problema: str, archivo: tuple[str, ...], prueba: tuple[str, ...], plan: bool, autorizar: bool
+    problema: str,
+    archivo: tuple[str, ...],
+    prueba: tuple[str, ...],
+    plan: bool,
+    autorizar: bool,
+    inventario18: bool,
 ) -> None:
     """Delega un ticket de Python en este repositorio, sin publicar."""
     try:
         repo, home = location()
+        if inventario18:
+            from agent_bus import ticket_odoo
+
+            require(not archivo and not prueba, "El piloto ya delimita archivos y pruebas.")
+            ticket_odoo.check_environment(repo)
+            archivo, prueba = (ticket_odoo.SOURCE,), (ticket_odoo.TEST,)
         d = jobs.plan(repo, problema, archivo, prueba)
+        if inventario18:
+            d.update(
+                inventory18=True,
+                config=["Odoo 18 · instalación, actualización y Excel independiente"],
+            )
         click.echo(f"{repo} · {d['branch']} · {d['text']}")
         click.echo(
             "Se enviarán a Anthropic el ticket, estos archivos, los cambios y resultados de pruebas."

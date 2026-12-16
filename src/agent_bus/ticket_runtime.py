@@ -206,6 +206,10 @@ def suite(root: Path, tests: list[str], lint: list[str] | None = None) -> Data:
         ][:6],
     )
 
+    return with_lint(root, report, lint)
+
+
+def with_lint(root: Path, report: Data, lint: list[str] | None) -> Data:
     if lint:
         binary = Path(sys.executable).parent / "ruff"
         args = ["check", "--no-cache", "--output-format=concise", "--", *lint]

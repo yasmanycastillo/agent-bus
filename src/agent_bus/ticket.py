@@ -229,7 +229,7 @@ async def channel(folder: Path, d: Data) -> AsyncIterator[Channel]:
         bus = MessageBus(
             db, AgentRegistry(), InboxManager(db), project_id=project, project_root=target
         )
-        bus.app.state.isolated_suite = lambda root: runtime.suite(root, d["tests"], d.get("lint"))
+        bus.app.state.isolated_suite = lambda root: run_suite(root, d)
         sessions = {
             role: (
                 await bus.sessions.create(
@@ -438,7 +438,9 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
         payload.update(
             operator_request=d["request"],
             prior_delivery=d["previous"]["sha"],
-            required_checks="pytest y Ruff sobre archivos afectados",
+            required_checks=(
+                "Odoo y Ruff" if d.get("inventory18") else "pytest y Ruff sobre archivos afectados"
+            ),
         )
     if not dev:
         payload.update(diff=d["diff"], verification=d["preview"])
@@ -490,6 +492,15 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
 
 def diff(folder: Path, d: Data) -> str:
     return git(folder / "target", "diff", "--no-ext-diff", "--no-textconv", d["base"], d["sha"])
+
+
+def run_suite(root: Path, d: Data) -> Data:
+    if d.get("inventory18"):
+        from agent_bus import ticket_odoo
+
+        result = ticket_odoo.suite(root, Path(d["repo"]))
+        return runtime.with_lint(root, result, d.get("lint"))
+    return runtime.suite(root, d["tests"], d.get("lint"))
 
 
 async def verify(bus: Channel, folder: Path, d: Data, prepare: bool) -> None:
@@ -586,7 +597,7 @@ async def execute(folder: Path, d: Data) -> None:
                 require(
                     set(d["lint"]) <= set(d["files"] + d["tests"]), "Fuera del alcance autorizado."
                 )
-            d["preview"] = runtime.suite(reviewer, d["tests"], d.get("lint"))
+            d["preview"] = run_suite(reviewer, d)
             producer["tests"] = d["preview"]
             await bus.call(
                 "/coordination/handoff",
