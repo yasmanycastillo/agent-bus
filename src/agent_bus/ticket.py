@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 from contextlib import asynccontextmanager
-from functools import partial
 import json
 import os
 from pathlib import Path
@@ -185,14 +185,16 @@ def load(folder: Path) -> Data:
     return data
 
 
-def notify(folder: Path, d: Data) -> None:
+def notify(folder: Path, d: Data) -> str:
     message = f"Agent Bus · {Path(d['repo']).name} · {d['state']}. Consulta agent-bus ticket"
     (folder / "aviso.txt").write_text(message + "\n")
     if shutil.which("notify-send"):
         try:
             subprocess.run(["notify-send", "Agent Bus", message], timeout=4, check=True)
         except (OSError, subprocess.SubprocessError):
-            return
+            return "falló"
+        return "solicitado"
+    return "sin escritorio"
 
 
 class Channel:
@@ -227,7 +229,7 @@ async def channel(folder: Path, d: Data) -> AsyncIterator[Channel]:
         bus = MessageBus(
             db, AgentRegistry(), InboxManager(db), project_id=project, project_root=target
         )
-        bus.app.state.isolated_suite = partial(runtime.suite, tests=d["tests"])
+        bus.app.state.isolated_suite = lambda root: runtime.suite(root, d["tests"], d.get("lint"))
         sessions = {
             role: (
                 await bus.sessions.create(
@@ -328,7 +330,53 @@ def field(data: Data, key: str, limit: int = 2000) -> str:
     return str(value)
 
 
+def move_import(root: Path, d: Data, answer: Data) -> None:
+    """Move a producer-selected existing top-level import without rewriting any tests."""
+    move = answer["move"]
+    path = field(move, "path")
+    require(
+        path in d["tests"] and not answer.get("edits"),
+        "Solo se permite reubicar un import de pruebas.",
+    )
+    source = root / path
+    lines = source.read_text().splitlines(keepends=True)
+    statement = field(move, "statement")
+    before = field(move, "before")
+    nodes = ast.parse("".join(lines)).body
+    imports = [
+        n.lineno - 1
+        for n in nodes
+        if isinstance(n, (ast.Import, ast.ImportFrom)) and n.lineno == n.end_lineno
+    ]
+
+    def locate(text: str) -> int:
+        matches = [i for i in imports if lines[i].rstrip() == text]
+        require(len(matches) == 1, "El import indicado no existe o es ambiguo.")
+        return matches[0]
+
+    start, dest = locate(statement), locate(before)
+    require(
+        start > dest
+        and all(
+            isinstance(node, (ast.Import, ast.ImportFrom))
+            or (i == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+            for i, node in enumerate(nodes)
+            if node.lineno <= dest + 1
+        ),
+        "Destino fuera del bloque de imports.",
+    )
+    line = lines.pop(start)
+    if start and start < len(lines) and not lines[start - 1].strip() and not lines[start].strip():
+        while start < len(lines) and not lines[start].strip():
+            lines.pop(start)
+    lines.insert(dest, line.rstrip() + "\n")
+    source.write_text("".join(lines))
+
+
 def apply_edits(root: Path, d: Data, answer: Data) -> None:
+    if d.get("imports_only"):
+        move_import(root, d, answer)
+        return
     edits = answer.get("edits", [])
     require(isinstance(edits, list) and 0 < len(edits) <= 30, "Se requieren cambios concretos.")
     sources = contents(root, d)
@@ -370,6 +418,14 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
         'Exige cambios si fallan pruebas. Devuelve {"verdict":"approve" o "changes_requested",'
         '"reason":"motivos verificables y corrección concreta, hasta 1800 caracteres","risks":"riesgos"}.'
     )
+    if dev and d.get("imports_only"):
+        instruction = (
+            "Atiende exclusivamente la devolución. Decide qué import existente mover y antes de qué "
+            "otra línea de import existente al inicio de ese archivo. Usa las líneas literales completas sin saltos. "
+            'Responde {"cause":"causa","solution":"solución","risks":"riesgos","move":'
+            '{"path":"ruta de prueba","statement":"línea de import a mover","before":"línea de import de destino"}}. '
+            "Sin edits ni otros cambios."
+        )
     payload = dict(
         ticket=d["text"],
         implementation=d["files"],
@@ -378,6 +434,12 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
         files=contents(workspace, d),
         feedback=feedback,
     )
+    if "previous" in d:
+        payload.update(
+            operator_request=d["request"],
+            prior_delivery=d["previous"]["sha"],
+            required_checks="pytest y Ruff sobre archivos afectados",
+        )
     if not dev:
         payload.update(diff=d["diff"], verification=d["preview"])
     prompt = (
@@ -392,7 +454,12 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
     save(folder, d)
     reply = runtime.invoke(prompt, min(300, left))
     report = runtime.usage(reply)
-    report.update(actor=actor, round=d["round"], seconds=time.time() - d["phase_at"])
+    report.update(
+        actor=actor,
+        round=d["round"] + int("previous" in d),
+        started=d["phase_at"],
+        seconds=time.time() - d["phase_at"],
+    )
     d["reports"].append(report)
     d.update(spent=d["spent"] + report["tokens"], uncertain=False)
     save(folder, d)
@@ -455,6 +522,12 @@ async def verify(bus: Channel, folder: Path, d: Data, prepare: bool) -> None:
         and diff(folder, d) == d["diff"],
         "La evidencia ya no corresponde a la entrega.",
     )
+    if "previous" in d:
+        require(
+            result["suite"]["ruff"]["exit"] == 0
+            and result["suite"]["ruff"]["command"][-len(d["changed"]) :] == d["changed"],
+            "Falta Ruff sobre la entrega corregida.",
+        )
     if prepare:
         d["verification"] = evidence
         save(folder, d)
@@ -470,35 +543,50 @@ async def verify(bus: Channel, folder: Path, d: Data, prepare: bool) -> None:
 async def execute(folder: Path, d: Data) -> None:
     source_ok(d)
     target = folder / "target"
-    git(folder, "clone", "--no-local", "--no-checkout", "--", d["repo"], "target")
+    prior = d.get("previous")
+    origin = folder.parent / prior["folder"] / "target" if prior else Path(d["repo"])
+    start = prior["sha"] if prior else d["base"]
+    git(folder, "clone", "--no-local", "--no-checkout", "--", str(origin), "target")
+    if prior:
+        require(
+            git(target, "rev-parse", "refs/remotes/origin/topic") == start,
+            "La entrega previa cambió.",
+        )
+        git(target, "branch", "previous", start)
     git(target, "remote", "remove", "origin")
     git(target, "checkout", "-B", "main", d["base"])
     dev = folder / "dev"
-    git(target, "worktree", "add", "-B", "topic", str(dev), d["base"])
+    git(target, "worktree", "add", "-B", "topic", str(dev), start)
     require(
-        contents(dev, d) == contents(Path(d["repo"]), d),
+        contents(dev, d) == contents(origin.parent / "review-1" if prior else Path(d["repo"]), d),
         "El contexto del clon difiere del autorizado.",
     )
     d.update(state="en curso", phase="Asignación")
     save(folder, d)
     async with channel(folder, d) as bus:
         await assign(bus, d)
-        for n in (1, 2):
+        for n in (1,) if prior else (1, 2):
             d["round"] = n
             source_ok(d)
             feedback = await context(bus, d, "dev")
             producer = turn(folder, d, "dev", dev, feedback)
-            git(dev, "commit", "-qam", f"Ticket · entrega {n}")
+            number = producer["round"]
+            git(dev, "commit", "-qam", f"Ticket · entrega {number}")
             d["sha"] = producer["sha"] = git(dev, "rev-parse", "HEAD")
             d["diff"] = diff(folder, d)
-            (folder / f"entrega-{n}.patch").write_text(d["diff"] + "\n")
+            (folder / f"entrega-{number}.patch").write_text(d["diff"] + "\n")
             d["changed"] = git(target, "diff", "--name-only", d["base"], d["sha"]).splitlines()
             require(len(d["diff"]) < 60000, "Diff demasiado grande.")
             d.update(phase="Pruebas de la entrega")
             save(folder, d)
             reviewer = folder / f"review-{n}"
             git(target, "worktree", "add", "--detach", str(reviewer), d["sha"])
-            d["preview"] = runtime.suite(reviewer, d["tests"])
+            if prior:
+                d["lint"] = d["changed"]
+                require(
+                    set(d["lint"]) <= set(d["files"] + d["tests"]), "Fuera del alcance autorizado."
+                )
+            d["preview"] = runtime.suite(reviewer, d["tests"], d.get("lint"))
             producer["tests"] = d["preview"]
             await bus.call(
                 "/coordination/handoff",
@@ -548,13 +636,17 @@ def failure(exc: Exception) -> str:
 
 def supervise(folder: Path) -> None:
     d = load(folder)
+    d["supervisor"] = dict(pid=os.getpid(), sid=os.getsid(0), started=time.time())
+    save(folder, d)
     try:
         asyncio.run(execute(folder, d))
     except Exception as exc:
         d.update(state="bloqueado", error=failure(exc))
     d.update(ended=time.time())
     save(folder, d)
-    notify(folder, d)
+    d["desktop"] = notify(folder, d)
+    d["notice_finished"] = time.time()
+    save(folder, d)
 
 
 if __name__ == "__main__":

@@ -177,7 +177,14 @@ def test_detached_cli(project, tmp_path, monkeypatch):
             cause="constant",
             solution="two",
             risks="limited",
-            edits=[dict(path="calc.py", old="return 0", new="return 2")],
+            edits=[
+                dict(path="calc.py", old="return 0", new="return 2"),
+                dict(
+                    path="test_calc.py",
+                    old="",
+                    new="\nimport pytest\n\ndef test_extra():\n    assert value()==pytest.approx(2)\n",
+                ),
+            ],
         )
     )
     review = response(dict(verdict="approve", reason="ok", risks="limited"))
@@ -186,11 +193,11 @@ def test_detached_cli(project, tmp_path, monkeypatch):
         + """
 if [ "$1" = auth ]; then echo '{"loggedIn":true,"apiProvider":"firstParty"}'; exit; fi
 if grep -q 'Revisa independientemente'; then
-echo '"""
+printf '%s' '"""
         + json.dumps(review)
         + """'
 else
-echo '"""
+printf '%s' '"""
         + json.dumps(implement)
         + """'
 fi
@@ -211,5 +218,61 @@ fi
         time.sleep(0.1)
     assert "pendiente de decisión" in run("ticket").stdout, jobs.load(folder)
     assert run("resolver", "Otro cambio", "--autorizar").returncode != 0
+    original = jobs.load(folder)
+    fix = response(
+        dict(
+            cause="late import",
+            solution="move",
+            risks="limited",
+            move=dict(
+                path="test_calc.py", statement="import pytest", before="from calc import value"
+            ),
+        )
+    )
+    fake.write_text(fake.read_text().replace(json.dumps(implement), json.dumps(fix)))
+    result = run(
+        "ticket", "corregir", "Mover el import al principio", "--solo-importaciones", "--autorizar"
+    )
+    assert result.returncode == 0, result.stderr
+    current = tickets.latest(tickets.location()[1])
+    assert current and current != folder
+    deadline = time.monotonic() + 20
+    while not (current / "aviso.txt").exists() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    updated = jobs.load(current)
+    assert updated["state"] == "pendiente de decisión", updated.get("error")
+    assert original == jobs.load(folder) and updated["spent"] == 40
+    assert original["supervisor"]["sid"] != original["launcher"]["sid"]
+    assert updated["supervisor"]["pid"] == updated["supervisor"]["sid"]
+    assert updated["notice_finished"] >= updated["ended"]
+    assert updated["started"] == original["started"]
+    assert updated["request"] == "Mover el import al principio"
+    assert updated["reports"][:2] == original["reports"]
+    assert updated["verification"]["result"]["suite"]["ruff"]["exit"] == 0
+    assert updated["resolution"] != original["resolution"]
+    assert jobs.git(current / "dev", "rev-parse", "HEAD^") == original["sha"]
+    assert original["sha"] in run("ticket", "anterior").stdout
+    assert run("ticket", "corregir", "again", "--autorizar").returncode != 0
     assert run("ticket", "aceptar").returncode == 0
+    assert not jobs.git(project, "status", "--porcelain")
+
+
+def test_return_limits_and_scope(project, tmp_path):
+    d = jobs.plan(project, "Fix", (), ())
+    d.update(
+        state="pendiente de decisión",
+        round=1,
+        started=time.time(),
+        spent=60001,
+        reports=[dict(tokens=50000), dict(tokens=10001)],
+    )
+    with pytest.raises(ValueError, match="Saldo"):
+        tickets.correct(tmp_path, tmp_path, d, 0, "Revisar", True, True)
+    d.update(
+        spent=20, reports=[dict(tokens=10), dict(tokens=10)], started=time.time() - runtime.LIMIT
+    )
+    with pytest.raises(ValueError, match="Plazo"):
+        tickets.correct(tmp_path, tmp_path, d, 0, "Revisar", True, True)
+    with pytest.raises(ValueError, match="Solo se permite"):
+        jobs.move_import(project, d, dict(move=dict(path="calc.py")))
     assert not jobs.git(project, "status", "--porcelain")

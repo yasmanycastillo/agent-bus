@@ -24,7 +24,7 @@ def require(ok: object, message: str) -> None:
         raise ValueError(message)
 
 
-def box() -> list[str]:
+def box(cwd: str = "/tmp") -> list[str]:
     require(shutil.which("bwrap"), "Se necesita bubblewrap en Linux.")
     return [
         "bwrap",
@@ -53,7 +53,7 @@ def box() -> list[str]:
         "HOME",
         "/tmp",
         "--chdir",
-        "/tmp",
+        cwd,
     ]
 
 
@@ -150,7 +150,7 @@ def usage(reply: Data) -> Data:
     )
 
 
-def suite(root: Path, tests: list[str]) -> Data:
+def suite(root: Path, tests: list[str], lint: list[str] | None = None) -> Data:
     # -S avoids editable-install hooks that could import the original checkout.
     deps = sysconfig.get_path("purelib")
     script = (
@@ -158,7 +158,7 @@ def suite(root: Path, tests: list[str]) -> Data:
         "import pytest; sys.exit(pytest.main(sys.argv[1:]))"
     )
     args = ["-q", "--color=no", "-p", "no:cacheprovider", "--disable-warnings", *tests]
-    command = box() + [
+    command = box("/work") + [
         "--ro-bind",
         sys.base_prefix,
         "/py",
@@ -167,8 +167,6 @@ def suite(root: Path, tests: list[str]) -> Data:
         "/deps",
         "--ro-bind",
         str(root),
-        "/work",
-        "--chdir",
         "/work",
         "--setenv",
         "LD_LIBRARY_PATH",
@@ -196,7 +194,7 @@ def suite(root: Path, tests: list[str]) -> Data:
         and passed
         and not re.search(r"skipped|xfailed|xpassed|deselected", summary[0])
     )
-    return dict(
+    report: Data = dict(
         status="passed" if ok else "insufficient",
         exit=result.returncode,
         tests=passed,
@@ -207,3 +205,31 @@ def suite(root: Path, tests: list[str]) -> Data:
             line[:300] for line in output.splitlines() if line.startswith(("FAILED ", "ERROR "))
         ][:6],
     )
+
+    if lint:
+        binary = Path(sys.executable).parent / "ruff"
+        args = ["check", "--no-cache", "--output-format=concise", "--", *lint]
+        check = subprocess.run(
+            box("/work")
+            + [
+                "--ro-bind",
+                str(binary),
+                "/ruff",
+                "--ro-bind",
+                str(root),
+                "/work",
+                "/ruff",
+                *args,
+            ],
+            capture_output=True,
+            timeout=30,
+            env={"PATH": os.defpath},
+        )
+        report["ruff"] = dict(
+            command=["ruff", *args],
+            exit=check.returncode,
+            summary=(check.stdout + check.stderr).decode(errors="replace")[:1000],
+        )
+        if check.returncode:
+            report["status"] = "insufficient"
+    return report

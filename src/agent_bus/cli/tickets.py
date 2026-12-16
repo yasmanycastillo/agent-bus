@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from textwrap import shorten
 import time
 from uuid import uuid4
 
@@ -51,49 +52,121 @@ def launch(home: Path, d: Data) -> None:
             "Hay un ticket pendiente. Consulta agent-bus ticket antes de iniciar otro.",
         )
         jobs.source_ok(d)
-        folder = home / uuid4().hex
-        folder.mkdir(mode=0o700)
-        d["started"] = time.time()
-        jobs.save(folder, d)
-        (home / "next").write_text(folder.name)
-        (home / "next").replace(home / "current")
-        env = {
-            k: os.environ[k]
-            for k in (
-                "HOME",
-                "PATH",
-                "DBUS_SESSION_BUS_ADDRESS",
-                "XDG_RUNTIME_DIR",
-                "XDG_CONFIG_HOME",
-                "DISPLAY",
-                "WAYLAND_DISPLAY",
-                "LANG",
-            )
-            if k in os.environ
-        }
-        subprocess.Popen(
-            [sys.executable, "-I", "-B", "-m", "agent_bus.ticket", str(folder)],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            cwd=folder,
-            start_new_session=True,
-            pass_fds=(lock.fileno(),),
-            env=env,
-            umask=0o077,
+        dispatch(home, d, lock.fileno())
+
+
+def dispatch(home: Path, d: Data, fd: int) -> None:
+    folder = home / uuid4().hex
+    folder.mkdir(mode=0o700)
+    d.setdefault("started", time.time())
+    d["launcher"] = dict(pid=os.getpid(), sid=os.getsid(0), dispatched=time.time())
+    jobs.save(folder, d)
+    (home / "next").write_text(folder.name)
+    (home / "next").replace(home / "current")
+    env = {
+        k: os.environ[k]
+        for k in (
+            "HOME",
+            "PATH",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "XDG_RUNTIME_DIR",
+            "XDG_CONFIG_HOME",
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "LANG",
         )
+        if k in os.environ
+    }
+    subprocess.Popen(
+        [sys.executable, "-I", "-B", "-m", "agent_bus.ticket", str(folder)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        cwd=folder,
+        start_new_session=True,
+        pass_fds=(fd,),
+        env=env,
+        umask=0o077,
+    )
+
+
+def correct(
+    home: Path, folder: Path, d: Data, fd: int, reason: str, imports: bool, authorized: bool
+) -> None:
+    require(
+        d["state"] == "pendiente de decisión"
+        and "previous" not in d
+        and d["round"] == 1
+        and not d.get("uncertain")
+        and len(d["reports"]) == 2,
+        "No queda una ronda de corrección disponible.",
+    )
+    require(0 < len(reason.strip()) <= 1000, "Explica la corrección en 1 a 1000 caracteres.")
+    require(
+        d["spent"] == sum(r["tokens"] for r in d["reports"]) and BUDGET - d["spent"] >= 60000,
+        "Saldo preventivo insuficiente o incierto.",
+    )
+    require(time.time() - d["started"] < LIMIT - 10, "Plazo original agotado.")
+    require((Path(sys.executable).parent / "ruff").is_file(), "Ruff no está instalado.")
+    asyncio.run(validate(folder, d))
+    runtime.preflight()
+    click.echo(
+        f"Una entrega y una revisión adicionales. Saldo nominal {BUDGET - d['spent']} tokens. "
+        "Misma cuenta y alcance. Se exigirán pytest y Ruff. Sin publicación."
+    )
+    if not authorized:
+        click.confirm(
+            "¿Autorizas devolver el ticket a Claude con esta observación?",
+            default=False,
+            abort=True,
+        )
+    renewed = {
+        k: d[k]
+        for k in (
+            "repo",
+            "base",
+            "branch",
+            "files",
+            "tests",
+            "rules",
+            "config",
+            "model",
+            "started",
+            "spent",
+            "reports",
+        )
+    }
+    renewed.update(
+        state="iniciando",
+        request=reason,
+        imports_only=imports,
+        requested=time.time(),
+        text=d["text"] + "\nDevolución del operador: " + reason,
+        ticket_id=folder.name,
+        previous=dict(
+            folder=folder.name,
+            sha=d["sha"],
+            revision=d["revision"],
+            resolution=d["resolution"],
+            ended=d["ended"],
+            text=d["text"],
+            check=d["check"],
+        ),
+    )
+    dispatch(home, renewed, fd)
+    click.echo(
+        "Corrección delegada. La aprobación anterior queda en el historial. Consulta agent-bus ticket."
+    )
 
 
 def show(d: Data) -> None:
     elapsed = d.get("ended", time.time()) - d["started"]
-    click.echo(f"{d['state']} · {d['phase'] if 'phase' in d else 'Inicio'} · {elapsed:.0f} s")
-    click.echo(d["text"])
-    if d.get("verification"):
-        click.echo(
-            "Verificación registrada · "
-            + d["verification"]["result"]["status"]
-            + ". La aceptación vuelve a comprobar su vigencia."
-        )
+    if "previous" in d:
+        elapsed -= d["requested"] - d["previous"]["ended"]
+    click.echo(f"{d['state']} · {d.get('phase', 'Inicio')} · {elapsed:.0f} s de ejecución")
+    click.echo("Objetivo · " + d.get("previous", {}).get("text", d["text"]))
+    if "request" in d:
+        click.echo("Devolución · " + shorten(d["request"], width=150, placeholder="…"))
     if "error" in d:
         click.echo(d["error"])
     if d.get("uncertain"):
@@ -103,30 +176,49 @@ def show(d: Data) -> None:
     click.echo(f"Tokens confirmados {d['spent']:,} de {BUDGET:,}{cost}")
     if d.get("changed"):
         click.echo("Archivos · " + ", ".join(d["changed"]))
-    for r in d["reports"]:
-        label = "Productor" if r["actor"] == "dev" else "Revisor"
-        click.echo(f"{label} · Claude · ronda {r['round']} · {r['tokens']} tokens")
-        for key, name in (
-            ("cause", "Causa"),
-            ("solution", "Solución"),
-            ("verdict", "Dictamen"),
-            ("reason", "Motivos"),
-            ("risks", "Riesgos"),
-        ):
-            if key in r:
-                click.echo(name + " · " + r[key])
+    reports = d["reports"][2:] if "previous" in d else d["reports"]
+    for actor, key, label in (("dev", "solution", "Solución"), ("bob", "reason", "Revisión")):
+        report = next((r for r in reversed(reports) if r["actor"] == actor and key in r), None)
+        if report:
+            verdict = report.get("verdict", "")
+            click.echo(
+                label
+                + " · "
+                + (verdict + " · " if verdict else "")
+                + shorten(report[key], width=180, placeholder="…")
+            )
+    for r in reports:
+        if r.get("verdict") == "changes_requested":
+            click.echo("Devolución · " + r["reason"][:180])
+    if reports and reports[-1].get("risks"):
+        click.echo(
+            "Observaciones · "
+            + shorten(reports[-1]["risks"], width=180, placeholder="…")
+            + " (ver detalle)"
+        )
     result = d.get("verification", {}).get("result", {})
     for suite, label in (
-        (d.get("preview"), "Entrega"),
-        (result.get("suite"), "Final"),
-        (result.get("original"), "Pruebas originales"),
+        (result.get("suite") or d.get("preview"), "Pruebas"),
+        (result.get("original"), "Originales"),
     ):
         if suite:
-            click.echo(label + " · " + " ".join(suite["command"]) + " · " + suite["summary"])
-    if d["state"] == "pendiente de decisión":
+            click.echo(label + " · " + suite["summary"])
+            if "ruff" in suite and label == "Pruebas":
+                click.echo(
+                    "Ruff · "
+                    + ("aprobado" if suite["ruff"]["exit"] == 0 else "falló, consulta detalle")
+                )
+    if result:
         click.echo(
-            "Consulta agent-bus ticket cambios. Decide con agent-bus ticket aceptar o agent-bus ticket rechazar."
+            "Verificación Git registrada · " + result["status"] + " · se revalida al aceptar."
         )
+    if d["state"] == "pendiente de decisión":
+        options = (
+            "aceptar o rechazar"
+            if "previous" in d or d["round"] > 1
+            else "aceptar, corregir o rechazar"
+        )
+        click.echo(f"Decide con agent-bus ticket ({options}). Consulta cambios o detalle.")
     if d["state"] == "bloqueado":
         click.echo(
             "Sin reintento automático. Revisa el detalle y el consumo antes de cerrar con rechazar."
@@ -187,9 +279,18 @@ async def validate(folder: Path, d: Data) -> None:
 @click.argument(
     "accion",
     default="estado",
-    type=click.Choice(["estado", "cambios", "detalle", "aceptar", "rechazar"]),
+    type=click.Choice(
+        ["estado", "cambios", "detalle", "anterior", "corregir", "aceptar", "rechazar"]
+    ),
 )
-def ticket(accion: str) -> None:
+@click.argument("observacion", required=False)
+@click.option(
+    "--solo-importaciones",
+    is_flag=True,
+    help="Limita la corrección a mover un import existente en pruebas.",
+)
+@click.option("--autorizar", is_flag=True, help="Autoriza una devolución con el saldo del ticket.")
+def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autorizar: bool) -> None:
     """Consulta o decide el último ticket del repositorio. Nunca publica."""
     try:
         repo, home = location()
@@ -212,6 +313,21 @@ def ticket(accion: str) -> None:
                 jobs.notify(folder, d)
             elif not free and time.time() - d["started"] > LIMIT:
                 click.echo("Plazo superado. El supervisor sigue ocupado.")
+            if accion == "corregir":
+                require(free, "Hay una operación en curso.")
+                correct(
+                    home, folder, d, lock.fileno(), observacion or "", solo_importaciones, autorizar
+                )
+                return
+            require(
+                not (observacion or solo_importaciones or autorizar),
+                "Las opciones de devolución requieren corregir.",
+            )
+            if accion == "anterior":
+                require("previous" in d, "No hay una devolución anterior.")
+                folder = home / d["previous"]["folder"]
+                d = jobs.load(folder)
+                accion = "detalle"
             if accion == "cambios":
                 click.echo(d.get("diff", "Todavía no hay una entrega."))
                 return
