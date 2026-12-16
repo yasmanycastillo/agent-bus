@@ -2,11 +2,11 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## H31 · four natural runs authorized, first B2 awaiting operator start
+## H31 · first B2 pending human decision, C2 paused
 
 [H31 frozen synthetic rules](docs/research/consolidacion/31-reglas.md) define two paired tasks and a separate controlled correction. [Operator guide and budget](docs/research/consolidacion/31-h31.md) · [Five deterministic runs](docs/research/consolidacion/31-evidencia.json). Both pairs and the separate correction finished with 37/37 each. Human decisions were simulated. Detached demo C2-1-d32f20cbf1 remains available for inspection and decision. Supervisor loss and insufficient balance preserve progress without automatic retry. Lab tests passed 25/25 and product tests passed 1,603 with one skip. H25 and H28 archives verified.
 
-Four natural jobs (B2, C2, C2, B2) and a separate control remain ready with zero Claude calls. The operator authorized only the four natural runs for 320,000 nominal tokens (80,000 each). Start B2-1-50407ca8a4 from the operator's authenticated Max shell. The assistant shell lacks the two role authorizations. Consult status before starting and never repeat an uncertain action. The separate 80,000 control remains unauthorized. Per-call overrun remains possible. Human comprehension, useful time saved, real correction and economic benefit remain unmeasured. ADR-004 stays Proposed.
+The operator authorized four natural runs (320,000 nominal tokens). B2-1-50407ca8a4 used 52,942 tokens and remains awaiting_human with a recorded pending event. [PAYMENT finding](docs/research/consolidacion/31-b2-payment.md) documents a type error under R3/R4 despite approve and 37/37. Preserve the original result and keep this supplemental check separate. C2-1-a41463230b remains ready and unstarted. Do not disclose the counterexample to participants or retry B2. The separate 80,000 control remains unauthorized. Per-call overrun remains possible. Human comprehension, useful time saved, real correction and economic benefit remain unmeasured. ADR-004 stays Proposed.
 
 ## H28 · closed and accepted
 
