@@ -25,6 +25,9 @@ SOURCE = MODULE + "/models/inventory_import_wizard.py"
 TEST = MODULE + "/tests/test_inventory_import_match.py"
 BASE = "bfa6455b17f7ae3571f3d4364f9a3adc524ae7f0"
 PARENT = "345a17708d03a92451025825e6a3695c931567ed"
+BLOCKED = "5ffb9cb3d0395148efc8098fc500604bbc974a94"
+CORRECTED_TREE = "65ef9fd774f3535184cc72b8bef38f4055663b21"
+CONTINUATION = "Resolver colisiones de referencia compartida en ambos modos Excel sin alterar precedencias, cantidades válidas ni permisos. Bloquear toda identificación no resuelta y conservar la incidencia."
 CORE = "4261775dbea1789feb0b57b7505b40a3852733ad"
 
 # The database, filestore and logs live only in the private mount namespace.
@@ -181,12 +184,54 @@ def report(code: int, output: bytes) -> Data:
     )
 
 
+def role_brief(actor: str) -> str:
+    name, digest = {
+        "dev": ("productor", "c3a548352d6df50c9e94504e28e44397da975ee2f10f1e7d5f9e0f677af11fae"),
+        "bob": ("revisor", "86f0d972295e6f6fad373ea9d983a689172e769aa4d6456a69a02f0c4ac2523e"),
+    }[actor]
+    data = (Path(__file__).resolve().parents[2] / "docs" / f"odoo-{name}.md").read_bytes()
+    require(hashlib.sha256(data).hexdigest() == digest, "Cambió el contexto autorizado.")
+    return data.decode()
+
+
+def corrected_base(repo: Path) -> bool:
+    from agent_bus.ticket import git
+
+    return git(repo, "show", "-s", "--format=%P %T", "HEAD") == f"{BLOCKED} {CORRECTED_TREE}"
+
+
+def fix_reactivation_test(repo: Path) -> None:
+    from agent_bus.ticket import git
+
+    require(git(repo, "rev-parse", "HEAD") == BLOCKED, "Base de corrección inesperada.")
+    path = repo / TEST
+    source = (
+        path.read_text()
+        .replace(
+            "product_id, error, warnings = self.wizard._find_product(",
+            "product_id, error = self.wizard._find_product(",
+        )
+        .replace(
+            "        self.assertEqual(product_id, archived.id)\n        self.assertEqual(index.lookup",
+            "        self.assertFalse(error)\n        self.assertEqual(product_id, archived.id)\n        self.assertEqual(index.lookup",
+        )
+    )
+    path.write_text(source)
+    git(
+        repo, "commit", "-qm", "Corregir el desempaquetado de la prueba de reactivación", "--", TEST
+    )
+    require(corrected_base(repo), "La corrección no coincide con el árbol ensayado.")
+
+
 def check_environment(repo: Path, *, successor: bool = False) -> Path:
     from agent_bus.ticket import git
 
     core = Path.home() / "src/odoo/core"
     require(
-        git(repo, "rev-parse", "HEAD") == (PARENT if successor else BASE)
+        (
+            git(repo, "rev-parse", "HEAD") == (PARENT if successor else BASE)
+            or (successor and corrected_base(repo))
+        )
         and git(core, "rev-parse", "HEAD") == CORE
         and not git(core, "status", "--porcelain", "--untracked-files=no"),
         "El piloto necesita las revisiones preparadas de inventario y Community.",

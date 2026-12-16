@@ -509,3 +509,33 @@ def test_successor_review_uses_base_once_and_rejects_oversize(tmp_path):
         jobs.build_prompt(dict(d, diff="+" * 50000), "bob", candidate, "")
     with pytest.raises(ValueError, match="Falta espacio"):
         jobs.review_capacity(base, dict(d, text="t" * 15000))
+
+
+def test_continuation_base_and_role_boundaries(project, monkeypatch):
+    from agent_bus import ticket_odoo as o
+
+    for path, text in (
+        (o.SOURCE, "visible\n" * 91 + "OMITTED\n" + "x\n" * 1100),
+        (o.TEST, "product_id, error, warnings = self.wizard._find_product()\n"),
+    ):
+        file = project / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    jobs.git(project, "add", ".")
+    jobs.git(project, "commit", "-m", "blocked")
+    monkeypatch.setattr(o, "BLOCKED", jobs.git(project, "rev-parse", "HEAD"))
+    with pytest.raises(ValueError, match="árbol"):
+        o.fix_reactivation_test(project)
+    monkeypatch.setattr(o, "CORRECTED_TREE", jobs.git(project, "rev-parse", "HEAD^{tree}"))
+    assert o.corrected_base(project)
+    d = jobs.plan(project, o.CONTINUATION, (o.SOURCE,), (o.TEST,), continuation=True)
+    d.update(predecessor={}, round=1, sha="0" * 40, diff="+candidate", preview={"tests": 67})
+    assert jobs.budget(d) == 100000 and jobs.review_capacity(project, d) >= 30000
+    producer, reviewer = (jobs.build_prompt(d, role, project, "") for role in ("dev", "bob"))
+    assert "Fallo restante" in producer and "Fallo restante" not in reviewer
+    assert "+candidate" in reviewer and "+candidate" not in producer
+    assert "OMITTED" not in producer + reviewer
+    assert "inventory_checks" not in producer + reviewer
+    d.update(spent=64001, reports=[dict(actor="dev", tokens=64001)])
+    with pytest.raises(ValueError, match="Saldo"):
+        jobs.turn(project, d, "bob", project, "")

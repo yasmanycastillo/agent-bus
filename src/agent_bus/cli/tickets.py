@@ -325,16 +325,25 @@ async def validate(folder: Path, d: Data) -> None:
 def prepare_successor(folder: Path, parent: Data) -> Path:
     from agent_bus import ticket_odoo as o
 
-    require(
-        parent.get("inventory18")
-        and parent.get("sha") == o.PARENT
-        and parent["state"] == "pendiente de decisión"
-        and parent["base"] == o.BASE,
-        "Se necesita la entrega de inventario pendiente.",
-    )
-    jobs.source_ok(parent)
+    continuation = parent.get("sha") == o.BLOCKED
+    if continuation:
+        require(
+            parent["state"] == "bloqueado" and not parent.get("continuation"),
+            "Se requiere el sucesor bloqueado.",
+        )
+        validate_successor(parent)
+        jobs.check_recovery(folder, parent)
+    else:
+        require(
+            parent.get("inventory18")
+            and parent.get("sha") == o.PARENT
+            and parent["state"] == "pendiente de decisión"
+            and parent["base"] == o.BASE,
+            "Se necesita la entrega de inventario pendiente.",
+        )
+        jobs.source_ok(parent)
     origin = folder / "target"
-    require(jobs.git(origin, "rev-parse", "topic") == o.PARENT, "La entrega cambió.")
+    require(jobs.git(origin, "rev-parse", "topic") == parent["sha"], "La entrega cambió.")
     repo = folder.parent / ("sucesor-" + folder.name)
     if repo.exists():
         existing = latest(ticket_home(repo))
@@ -343,23 +352,31 @@ def prepare_successor(folder: Path, parent: Data) -> Path:
             "La copia ya existe sin un vínculo válido.",
         )
         return repo
-    o.check_environment(Path(parent["repo"]))
+    o.check_environment(Path(parent["repo"]), successor=continuation)
     repo.mkdir(mode=0o700)
     jobs.git(repo, "clone", "--no-local", "--no-checkout", "--", str(origin), ".")
     jobs.git(repo, "remote", "remove", "origin")
-    jobs.git(repo, "checkout", "-b", "sucesor", o.PARENT)
-    d = jobs.plan(repo, o.BRIEF, (o.SOURCE,), (o.TEST,))
+    jobs.git(repo, "checkout", "-b", "sucesor", parent["sha"])
+    if continuation:
+        o.fix_reactivation_test(repo)
+    d = jobs.plan(
+        repo,
+        o.CONTINUATION if continuation else o.BRIEF,
+        (o.SOURCE,),
+        (o.TEST,),
+        continuation=continuation,
+    )
     d.update(
         state="preparado",
         inventory18=True,
         predecessor=dict(
             folder=folder.name,
             repo=parent["repo"],
-            sha=o.PARENT,
-            base=o.BASE,
+            sha=parent["sha"],
+            base=parent["base"],
             digest=hashlib.sha256((folder / "ticket.json").read_bytes()).hexdigest(),
         ),
-        budget=80000,
+        budget=100000 if continuation else 80000,
         max_calls=2,
         max_deliveries=1,
         config=["Odoo 18 · nombres"],
@@ -386,23 +403,39 @@ def validate_successor(d: Data) -> None:
         "El expediente anterior cambió.",
     )
     assert parent_dir is not None
-    jobs.source_ok(jobs.load(parent_dir))
+    parent = jobs.load(parent_dir)
+    jobs.source_ok(parent)
+    continuation = d.get("continuation", False)
+    if continuation:
+        require(
+            parent.get("sha") == o.BLOCKED
+            and not parent.get("continuation")
+            and parent["state"] == "bloqueado",
+            "El sucesor cambió.",
+        )
+        validate_successor(parent)
+        jobs.check_recovery(parent_dir, parent)
     jobs.source_ok(d)
     repo = Path(d["repo"])
     o.check_environment(repo, successor=True)
     require(
-        d["base"] == link["sha"] == o.PARENT
+        (
+            link["sha"] == o.BLOCKED and o.corrected_base(repo)
+            if continuation
+            else d["base"] == link["sha"] == o.PARENT
+        )
         and d["inventory18"]
         and d["budget"] == jobs.budget(d)
         and d["max_calls"] == 2
         and d["max_deliveries"] == 1
-        and link["base"] == o.BASE
+        and link["base"] == (o.PARENT if continuation else o.BASE)
         and not jobs.git(repo, "remote")
         and d["files"] == [o.SOURCE]
         and d["tests"] == [o.TEST]
-        and d["text"] == o.BRIEF
+        and d["text"] == (o.CONTINUATION if continuation else o.BRIEF)
         and d["model"] == MODEL
-        and d["rules"] == jobs.plan(repo, o.BRIEF, (o.SOURCE,), (o.TEST,))["rules"],
+        and d["rules"]
+        == jobs.plan(repo, d["text"], (o.SOURCE,), (o.TEST,), continuation=continuation)["rules"],
         "Cambió el alcance del sucesor.",
     )
 
@@ -418,6 +451,7 @@ def start_successor(folder: Path, d: Data, fd: int) -> None:
     )
     validate_successor(d)
     jobs.review_capacity(Path(d["repo"]), d)
+    jobs.build_prompt(d, "dev", Path(d["repo"]), "")
     runtime.preflight()
     d["state"] = "iniciando"
     start(folder, d, fd)
@@ -488,6 +522,7 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
             elif not free and "started" in d and time.time() - d["started"] > LIMIT:
                 click.echo("Plazo superado. El supervisor sigue ocupado.")
             if accion in ("recuperar", "reanudar-revision"):
+                reserve = 36000 if d.get("continuation") else 20000
                 if accion == "recuperar":
                     require(not autorizar, "La comprobación local no admite autorización de gasto.")
                     report = asyncio.run(jobs.recover_review(folder, d))
@@ -500,7 +535,7 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                         click.echo(cause)
                     if report["seconds_left"] <= 10:
                         click.echo("Reanudación no disponible. Plazo original agotado.")
-                    elif report["remaining"] < 20000:
+                    elif report["remaining"] < reserve:
                         click.echo("Reanudación no disponible. Saldo de revisión insuficiente.")
                     return
                 require(
@@ -508,7 +543,7 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 )
                 jobs.check_recovery(folder, d)
                 require(time.time() - d["started"] < LIMIT - 10, "Plazo original agotado.")
-                require(jobs.budget(d) - d["spent"] >= 20000, "Saldo de revisión insuficiente.")
+                require(jobs.budget(d) - d["spent"] >= reserve, "Saldo de revisión insuficiente.")
                 runtime.preflight()
                 backup = folder / ("bloqueo-" + uuid4().hex + ".json")
                 backup.write_bytes((folder / "ticket.json").read_bytes())

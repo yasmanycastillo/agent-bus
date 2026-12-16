@@ -66,7 +66,14 @@ def source_ok(d: Data) -> None:
     )
 
 
-def plan(repo: Path, text: str, files: tuple[str, ...], tests: tuple[str, ...]) -> Data:
+def plan(
+    repo: Path,
+    text: str,
+    files: tuple[str, ...],
+    tests: tuple[str, ...],
+    *,
+    continuation: bool = False,
+) -> Data:
     require(0 < len(text.strip()) <= 3000, "Describe el ticket en 1 a 3000 caracteres.")
     d: Data = dict(
         repo=str(repo),
@@ -75,6 +82,8 @@ def plan(repo: Path, text: str, files: tuple[str, ...], tests: tuple[str, ...]) 
         text=text.strip(),
         model=MODEL,
     )
+    if continuation:
+        d["continuation"] = True
     source_ok(d)
     tracked = git(repo, "ls-files", "--stage", "-z").split("\0")[:-1]
     require(
@@ -165,6 +174,8 @@ def plan(repo: Path, text: str, files: tuple[str, ...], tests: tuple[str, ...]) 
 
 
 def budget(d: Data) -> int:
+    if d.get("continuation"):
+        return 100_000
     return 80_000 if "predecessor" in d else BUDGET
 
 
@@ -175,7 +186,8 @@ def contents(repo: Path, d: Data) -> dict[str, str]:
         "Faltan archivos autorizados.",
     )
     require(
-        sum((repo / p).stat().st_size for p in paths) <= (90000 if "predecessor" in d else 60000),
+        sum((repo / p).stat().st_size for p in paths)
+        <= (90000 if "predecessor" in d or d.get("continuation") else 60000),
         "Archivos demasiado grandes para el perfil. Reduce el alcance.",
     )
     return {p: (repo / p).read_text() for p in paths}
@@ -187,6 +199,22 @@ def prompt_files(repo: Path, d: Data) -> dict[str, str]:
         from agent_bus.ticket_odoo import SOURCE
 
         source = files[SOURCE]
+        if d.get("continuation"):
+            # These ranges refer exclusively to the pinned corrected tree.
+            lines = source.splitlines(keepends=True)
+            ranges = [
+                (1, 91),
+                (177, 179),
+                (501, 588),
+                (636, 637),
+                (664, 716),
+                (800, 844),
+                (851, 1185),
+            ]
+            files[SOURCE] = "\n".join(
+                f"# L{a}-{b}\n" + "".join(lines[a - 1 : b]) for a, b in ranges
+            )
+            return files
         begin = source.index("    def action_generate_template(")
         end = source.index("    def action_import(", begin)
         files[SOURCE] = (
@@ -457,6 +485,12 @@ def build_prompt(d: Data, actor: str, workspace: Path, feedback: str) -> str:
         files=prompt_files(Path(d["repo"]) if base_context else workspace, d),
         feedback=feedback,
     )
+    if d.get("continuation"):
+        from agent_bus.ticket_odoo import role_brief
+
+        payload["ticket"] = role_brief(actor)
+        payload["base"] = d["base"]
+        instruction += " El asistente se muestra por extractos numerados. No copies los marcadores. Usa cambios mínimos y textos breves."
     if "previous" in d:
         payload.update(
             operator_request=d["request"],
@@ -492,6 +526,8 @@ def review_capacity(workspace: Path, d: Data) -> int:
 def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> Data:
     dev = actor == "dev"
     need = 60000 if dev else 20000
+    if d.get("continuation"):
+        need = 88000 if dev else 36000
     if "predecessor" in d:
         actors = [report["actor"] for report in d["reports"]]
         require(
@@ -513,6 +549,7 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
     report = runtime.usage(reply)
     report.update(
         actor=actor,
+        prompt_bytes=len(prompt.encode()),
         round=d["round"] + int("previous" in d),
         started=d["phase_at"],
         seconds=time.time() - d["phase_at"],
@@ -658,8 +695,8 @@ def check_recovery(folder: Path, d: Data) -> None:
         and d["model"] == MODEL
         and d["files"] == [o.SOURCE]
         and d["tests"] == [o.TEST]
-        and d["base"] == o.PARENT
-        and d["text"] == o.BRIEF
+        and (o.corrected_base(Path(d["repo"])) if d.get("continuation") else d["base"] == o.PARENT)
+        and d["text"] == (o.CONTINUATION if d.get("continuation") else o.BRIEF)
         and (folder / "bus.db").is_file(),
         "Se requiere una entrega del sucesor sin revisión ni consumo incierto.",
     )
