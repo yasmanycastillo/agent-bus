@@ -104,6 +104,7 @@ def correct(
 ) -> None:
     require(
         d["state"] == "pendiente de decisión"
+        and "odoo" not in d
         and "predecessor" not in d
         and "previous" not in d
         and d["round"] == 1
@@ -193,7 +194,7 @@ def show(d: Data) -> None:
         click.echo("Consumo pendiente de confirmar.")
     if (
         d["state"] == "bloqueado"
-        and "predecessor" in d
+        and jobs.single_delivery(d)
         and d.get("revision")
         and len(d["reports"]) == 1
         and not d.get("uncertain")
@@ -245,7 +246,7 @@ def show(d: Data) -> None:
     if d["state"] == "pendiente de decisión":
         options = (
             "aceptar o rechazar"
-            if "previous" in d or "predecessor" in d or d["round"] > 1
+            if "previous" in d or jobs.single_delivery(d) or d["round"] > 1
             else "aceptar, corregir o rechazar"
         )
         click.echo(f"Decide con agent-bus ticket ({options}). Consulta cambios o detalle.")
@@ -259,6 +260,13 @@ def show(d: Data) -> None:
 @click.argument("problema")
 @click.option("--archivo", multiple=True, help="Archivo Python editable, relativo a la raíz.")
 @click.option("--prueba", multiple=True, help="Prueba pytest del proyecto, relativa a la raíz.")
+@click.option("--odoo", is_flag=True, help="Descubre un módulo Odoo 18 y sus pruebas.")
+@click.option("--presupuesto", type=int, help="Tokens nominales agregados para --odoo.")
+@click.option(
+    "--comprobar",
+    is_flag=True,
+    help="Verifica Odoo localmente sin inferencia y conserva la evidencia.",
+)
 @click.option("--inventario18", is_flag=True, help="Piloto local de importación Excel en Odoo 18.")
 @click.option("--plan", is_flag=True, help="Solo muestra el alcance. Sin agentes ni consumo.")
 @click.option(
@@ -271,43 +279,96 @@ def resolver(
     plan: bool,
     autorizar: bool,
     inventario18: bool,
+    odoo: bool,
+    presupuesto: int | None,
+    comprobar: bool,
 ) -> None:
     """Delega un ticket de Python en este repositorio, sin publicar."""
     try:
         repo, home = location()
-        if inventario18:
+        require(
+            odoo or (presupuesto is None and not comprobar), "Usa --odoo para preparar este perfil."
+        )
+        require(
+            not (comprobar and plan or autorizar and (plan or comprobar)),
+            "Separa planificación, comprobación y autorización.",
+        )
+        if odoo:
+            from agent_bus import odoo_profile
+
+            require(
+                not inventario18 and not archivo and not prueba and presupuesto is not None,
+                "Usa --odoo con --presupuesto, sin archivos ni otro perfil.",
+            )
+            assert presupuesto is not None
+            d = odoo_profile.prepare(repo, problema, presupuesto)
+        elif inventario18:
             from agent_bus import ticket_odoo
 
             require(not archivo and not prueba, "El piloto ya delimita archivos y pruebas.")
             ticket_odoo.check_environment(repo)
             archivo, prueba = (ticket_odoo.SOURCE,), (ticket_odoo.TEST,)
-        d = jobs.plan(repo, problema, archivo, prueba)
+        if not odoo:
+            d = jobs.plan(repo, problema, archivo, prueba)
         if inventario18:
             d.update(
                 inventory18=True,
                 config=["Odoo 18 · instalación, actualización y Excel independiente"],
             )
         click.echo(f"{repo} · {d['branch']} · {d['text']}")
-        click.echo(
-            "Se enviarán a Anthropic el ticket, estos archivos, los cambios y resultados de pruebas."
-        )
+        if comprobar or plan:
+            click.echo("Comprobación local sin inferencia ni envío del encargo.")
+        else:
+            click.echo(
+                "Se enviarán a Anthropic el ticket, estos archivos, los cambios y resultados de pruebas."
+            )
         click.echo("Modificar · " + ", ".join(d["files"]))
         click.echo("Ejecutar y permitir añadir pruebas · " + ", ".join(d["tests"]))
         click.echo("Instrucciones · " + (", ".join(d["rules"]) or "ninguna detectada"))
         click.echo(
             "Configuración detectada · " + (", ".join(d["config"]) or "pytest predeterminado")
         )
+        calls = "Una entrega, dos llamadas" if odoo else "Hasta dos entregas, cuatro llamadas"
         click.echo(
-            f"Claude ({MODEL}) produce y revisa en sesiones separadas de la misma cuenta. "
-            "Hasta dos entregas, pruebas en copia aislada sin red y decisión humana sin publicar."
+            f"Claude ({MODEL}) produce y revisa en sesiones separadas de la misma cuenta. {calls}, pruebas en copia aislada sin red y decisión humana sin publicar."
         )
         click.echo(
-            f"{BUDGET:,} tokens nominales, hasta cuatro invocaciones y {LIMIT // 60} min. "
-            "Una llamada puede exceder el saldo y generar cargos."
+            f"{jobs.budget(d):,} tokens nominales, {LIMIT // 60} min. Una llamada puede exceder el saldo y generar cargos."
         )
+        if odoo:
+            click.echo(
+                f"Productor {d['producer_bytes']} bytes · espacio para revisión {d['review_space']} bytes · reserva 32.000 tokens."
+            )
+            try:
+                runtime.preflight()
+                auth = True
+                click.echo("Sesión local reconocida. Cuota y acceso al modelo sin comprobar.")
+            except (OSError, ValueError, subprocess.SubprocessError):
+                auth = False
+                click.echo("Sesión local sin confirmar. Inicio deshabilitado.")
+            if comprobar or not plan:
+                start_at = time.monotonic()
+                check = jobs.run_suite(repo, d)
+                jobs.source_ok(d)
+                d.update(
+                    preflight=check, auth_local=auth, check_seconds=time.monotonic() - start_at
+                )
+                home.mkdir(mode=0o700, parents=True, exist_ok=True)
+                record = home / ("preparacion-" + uuid4().hex + ".json")
+                with record.open("x") as stream:
+                    json.dump(d, stream, ensure_ascii=False, indent=2)
+                click.echo(check["summary"])
+                click.echo(f"Evidencia {record} · {d['check_seconds']:.2f} s")
+                require(
+                    check["status"] == "passed", "Base sin validar. Consulta ticket preparacion."
+                )
+                if comprobar:
+                    return
+                require(auth, "Revisa la sesión local antes de iniciar.")
+        elif not plan:
+            runtime.preflight()
         if plan:
             return
-        runtime.preflight()
         if not autorizar:
             click.confirm("¿Autorizas el envío y la ejecución?", default=False, abort=True)
         launch(home, d)
@@ -463,6 +524,7 @@ def start_successor(folder: Path, d: Data, fd: int) -> None:
     default="estado",
     type=click.Choice(
         [
+            "preparacion",
             "recuperar",
             "reanudar-revision",
             "preparar-sucesor",
@@ -494,6 +556,15 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
         repo, home = location()
         if not home.exists():
             raise ValueError("Aún no hay tickets en este repositorio.")
+        if accion == "preparacion":
+            require(not (observacion or autorizar or solo_importaciones), "Consulta sin opciones.")
+            record = max(
+                home.glob("preparacion-*.json"), key=lambda p: p.stat().st_mtime_ns, default=None
+            )
+            if record is None:
+                raise ValueError("No hay comprobación previa.")
+            click.echo(record.read_text())
+            return
         with (home / "lock").open("a") as lock:
             free = acquire(lock.fileno())
             folder = latest(home)
@@ -505,12 +576,13 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 require(
                     free
                     and d["state"] == "bloqueado"
-                    and "predecessor" in d
+                    and jobs.single_delivery(d)
                     and not observacion
                     and not solo_importaciones,
-                    "La recuperación requiere una entrega bloqueada y libre del sucesor.",
+                    "La recuperación requiere una entrega bloqueada y libre del perfil compatible.",
                 )
-                validate_successor(d)
+                if "odoo" not in d:
+                    validate_successor(d)
             elif free and d["state"] in ("iniciando", "en curso"):
                 d.update(
                     state="bloqueado",
@@ -522,11 +594,15 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
             elif not free and "started" in d and time.time() - d["started"] > LIMIT:
                 click.echo("Plazo superado. El supervisor sigue ocupado.")
             if accion in ("recuperar", "reanudar-revision"):
-                reserve = 36000 if d.get("continuation") else 20000
+                reserve = jobs.review_reserve(d)
                 if accion == "recuperar":
                     require(not autorizar, "La comprobación local no admite autorización de gasto.")
                     report = asyncio.run(jobs.recover_review(folder, d))
                     click.echo("Recuperación local sin inferencia · " + report["sha"])
+                    click.echo(
+                        f"Encargo · {d['text']}\nMandato exclusivo · {d['bob']} · revisión {d['revision']} · implementación {d['dev']} · consumo {d['spent']}"
+                    )
+
                     click.echo(
                         f"Revisión {report['prompt_bytes']} de 90000 bytes · saldo {report['remaining']} tokens · plazo restante {report['seconds_left']} s"
                     )
@@ -537,6 +613,10 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                         click.echo("Reanudación no disponible. Plazo original agotado.")
                     elif report["remaining"] < reserve:
                         click.echo("Reanudación no disponible. Saldo de revisión insuficiente.")
+                    else:
+                        click.echo(
+                            "Siguiente acción posible con autorización: ticket reanudar-revision --autorizar. Solo revisor."
+                        )
                     return
                 require(
                     autorizar, "Se requiere autorización explícita para llamar solo al revisor."

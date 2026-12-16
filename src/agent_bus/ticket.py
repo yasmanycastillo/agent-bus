@@ -173,7 +173,19 @@ def plan(
     return d
 
 
+def single_delivery(d: Data) -> bool:
+    return "predecessor" in d or "odoo" in d
+
+
+def review_reserve(d: Data) -> int:
+    if "odoo" in d:
+        return 32000
+    return 36000 if d.get("continuation") else 20000
+
+
 def budget(d: Data) -> int:
+    if "odoo" in d:
+        return int(d["odoo"]["budget"])
     if d.get("continuation"):
         return 100_000
     return 80_000 if "predecessor" in d else BUDGET
@@ -458,7 +470,7 @@ def apply_edits(root: Path, d: Data, answer: Data) -> None:
 
 def build_prompt(d: Data, actor: str, workspace: Path, feedback: str) -> str:
     dev = actor == "dev"
-    base_context = not dev and "predecessor" in d
+    base_context = not dev and single_delivery(d)
     instruction = (
         'Implementa el ticket. Devuelve {"cause":"causa","solution":"solución","risks":"riesgos",'
         '"edits":[{"path":"ruta","old":"fragmento literal único","new":"sustitución"}]}. '
@@ -485,6 +497,8 @@ def build_prompt(d: Data, actor: str, workspace: Path, feedback: str) -> str:
         files=prompt_files(Path(d["repo"]) if base_context else workspace, d),
         feedback=feedback,
     )
+    if "odoo" in d:
+        payload["module"] = {k: d["odoo"][k] for k in ("module", "version", "depends")}
     if d.get("continuation"):
         from agent_bus.ticket_odoo import role_brief
 
@@ -525,10 +539,10 @@ def review_capacity(workspace: Path, d: Data) -> int:
 
 def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> Data:
     dev = actor == "dev"
-    need = 60000 if dev else 20000
-    if d.get("continuation"):
-        need = 88000 if dev else 36000
-    if "predecessor" in d:
+    need = review_reserve(d)
+    if dev:
+        need = 88000 if d.get("continuation") else 80000 if "odoo" in d else 60000
+    if single_delivery(d):
         actors = [report["actor"] for report in d["reports"]]
         require(
             d["round"] == 1
@@ -540,7 +554,7 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
     require(budget(d) - d["spent"] >= need, "Saldo preventivo insuficiente para continuar.")
     left = int(LIMIT - (time.time() - d["started"]))
     require(left > 10, "Tiempo agotado.")
-    if dev and "predecessor" in d:
+    if dev and single_delivery(d):
         review_capacity(workspace, d)
     prompt = build_prompt(d, actor, workspace, feedback)
     d.update(phase="Producción" if dev else "Revisión", uncertain=True, phase_at=time.time())
@@ -587,6 +601,10 @@ def diff(folder: Path, d: Data) -> str:
 
 
 def run_suite(root: Path, d: Data) -> Data:
+    if "odoo" in d:
+        from agent_bus import odoo_profile
+
+        return runtime.with_lint(root, odoo_profile.suite(root, d), d.get("lint"))
     if d.get("inventory18"):
         from agent_bus import ticket_odoo
 
@@ -634,7 +652,7 @@ async def verify(bus: Channel, folder: Path, d: Data, prepare: bool) -> None:
             and ("original" not in result or result["original"].get("independent")),
             "Falta la verificación de nombres del sucesor.",
         )
-    if "previous" in d or "predecessor" in d:
+    if "previous" in d or single_delivery(d):
         require(
             result["suite"]["ruff"]["exit"] == 0
             and result["suite"]["ruff"]["command"][-len(d["changed"]) :] == d["changed"],
@@ -678,12 +696,28 @@ async def finish_review(bus: Channel, folder: Path, d: Data, reviewer: Path) -> 
 
 def check_recovery(folder: Path, d: Data) -> None:
     """Only a confirmed first handoff with no reviewer consumption is recoverable."""
-    from agent_bus import ticket_odoo as o
+    if "odoo" in d:
+        from agent_bus import odoo_profile
 
+        odoo_profile.validate(d)
+    else:
+        from agent_bus import ticket_odoo as o
+
+        require(
+            "predecessor" in d
+            and d.get("inventory18")
+            and d["files"] == [o.SOURCE]
+            and d["tests"] == [o.TEST]
+            and (
+                o.corrected_base(Path(d["repo"]))
+                if d.get("continuation")
+                else d["base"] == o.PARENT
+            )
+            and d["text"] == (o.CONTINUATION if d.get("continuation") else o.BRIEF),
+            "Perfil no recuperable.",
+        )
     require(
-        "predecessor" in d
-        and d.get("inventory18")
-        and "previous" not in d
+        "previous" not in d
         and d["started"] <= time.time()
         and d["round"] == 1
         and d.get("revision")
@@ -693,10 +727,6 @@ def check_recovery(folder: Path, d: Data) -> None:
         and d.get("uncertain") is False
         and len(d["reports"]) == 1
         and d["model"] == MODEL
-        and d["files"] == [o.SOURCE]
-        and d["tests"] == [o.TEST]
-        and (o.corrected_base(Path(d["repo"])) if d.get("continuation") else d["base"] == o.PARENT)
-        and d["text"] == (o.CONTINUATION if d.get("continuation") else o.BRIEF)
         and (folder / "bus.db").is_file(),
         "Se requiere una entrega del sucesor sin revisión ni consumo incierto.",
     )
@@ -779,6 +809,10 @@ async def recover_review(folder: Path, d: Data, *, live: bool = False) -> Data:
 
 async def execute(folder: Path, d: Data) -> None:
     source_ok(d)
+    if "odoo" in d:
+        from agent_bus import odoo_profile
+
+        odoo_profile.validate(d)
     target = folder / "target"
     prior = d.get("previous")
     origin = folder.parent / prior["folder"] / "target" if prior else Path(d["repo"])
@@ -802,7 +836,7 @@ async def execute(folder: Path, d: Data) -> None:
     save(folder, d)
     async with channel(folder, d) as bus:
         await assign(bus, d)
-        for n in (1,) if prior or "predecessor" in d else (1, 2):
+        for n in (1,) if prior or single_delivery(d) else (1, 2):
             d["round"] = n
             source_ok(d)
             feedback = await context(bus, d, "dev")
@@ -818,7 +852,7 @@ async def execute(folder: Path, d: Data) -> None:
             save(folder, d)
             reviewer = folder / f"review-{n}"
             git(target, "worktree", "add", "--detach", str(reviewer), d["sha"])
-            if prior or "predecessor" in d:
+            if prior or single_delivery(d):
                 d["lint"] = d["changed"]
                 require(
                     set(d["lint"]) <= set(d["files"] + d["tests"]), "Fuera del alcance autorizado."
@@ -857,6 +891,8 @@ def failure(exc: Exception) -> str:
 
 def supervise(folder: Path) -> None:
     d = load(folder)
+    if d.get("resume_review"):
+        d["state"] = "en curso"
     d["supervisor"] = dict(pid=os.getpid(), sid=os.getsid(0), started=time.time())
     save(folder, d)
     try:

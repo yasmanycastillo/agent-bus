@@ -2,29 +2,19 @@
 
 from __future__ import annotations
 
-import ast
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 import subprocess
 
 import click
 
 from agent_bus.ticket import git
+from agent_bus.odoo_profile import discover
 
 
 def inventory(repo: Path, community: Path | None) -> list[str]:
     head = git(repo, "rev-parse", "HEAD")
-    entries = git(repo, "ls-tree", "-rlz", head).split("\0")
-    blobs: dict[PurePosixPath, tuple[str, int]] = {}
-    for entry in entries:
-        if entry:
-            meta, name = entry.split("\t", 1)
-            mode, kind, oid, raw_size = meta.split()
-            if mode in ("100644", "100755") and kind == "blob":
-                blobs[PurePosixPath(name)] = (oid, int(raw_size))
-    manifests = sorted(p for p in blobs if p.name == "__manifest__.py")
-    if not manifests:
-        raise ValueError("No hay manifiestos Odoo regulares en el commit.")
+    manifests, blobs = discover(repo)
     lines = [f"{repo} · {head[:12]} · solo lectura de Git"]
     if git(repo, "status", "--porcelain"):
         lines.append("Hay cambios locales excluidos del análisis. Usar una copia limpia.")
@@ -42,21 +32,8 @@ def inventory(repo: Path, community: Path | None) -> list[str]:
         lines.append(
             f"Community · {revision[:12]} · presencia de manifiestos, sin validar compatibilidad"
         )
-    for path in manifests:
-        oid, size = blobs[path]
-        if size > 131072:
-            raise ValueError(f"Manifiesto demasiado grande en {path}")
-        try:
-            data = ast.literal_eval(git(repo, "cat-file", "blob", oid))
-        except (SyntaxError, ValueError, RecursionError) as exc:
-            raise ValueError(f"Revisar manualmente {path}. No se ejecuta código.") from exc
-        if not isinstance(data, dict):
-            raise ValueError(f"Manifiesto inválido en {path}")
+    for path, data in manifests.items():
         deps = data.get("depends", [])
-        if not isinstance(deps, (tuple, list)) or not all(
-            isinstance(x, str) and re.fullmatch(r"\w+", x) for x in deps
-        ):
-            raise ValueError(f"Dependencias inválidas en {path}")
         tests = sorted(
             str(p) for p in blobs if p.parent == path.parent / "tests" and p.match("test_*.py")
         )

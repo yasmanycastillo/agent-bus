@@ -31,7 +31,7 @@ CONTINUATION = "Resolver colisiones de referencia compartida en ambos modos Exce
 CORE = "4261775dbea1789feb0b57b7505b40a3852733ad"
 
 # The database, filestore and logs live only in the private mount namespace.
-SCRIPT = r"""
+START = r"""
 umask 077
 mkdir /tmp/{socket,home,data}
 initdb --no-locale -E UTF8 -D /tmp/pg --auth-local=peer --auth-host=reject >/dev/null
@@ -51,7 +51,10 @@ show_errors() {
 }
 odoo() { /venv/bin/python -B /core/odoo-bin "${args[@]}" "$@"; }
 common=/core/odoo/addons,/core/addons
-mod=sync_inventory_adjustment
+"""
+SCRIPT = (
+    START
+    + r"""mod=sync_inventory_adjustment
 odoo -d codec_preparacion --addons-path="$common" -i stock_account,mail,barcodes --stop-after-init
 /venv/bin/python -B /core/odoo-bin shell "${args[@]}" -d codec_preparacion --addons-path="$common" <<'PY'
 loc=env['stock.warehouse'].search([('company_id','=',env.company.id)],limit=1).lot_stock_id
@@ -106,6 +109,7 @@ pg_ctl -D /tmp/pg -m fast -w -t 15 stop
 trap - EXIT
 test ! -e /tmp/socket/.s.PGSQL.54182 && test ! -f /tmp/pg/postmaster.pid && echo 'Private cluster stopped'
 """
+)
 
 
 # Run the initial module tests unchanged against the new code as well as the
@@ -125,7 +129,7 @@ echo 'Original inventory tests passed'
 """
 
 
-def report(code: int, output: bytes) -> Data:
+def report(code: int, output: bytes, *, module: str | None = None) -> Data:
     text = output.decode(errors="replace")
     stages: list[Data] = []
     for match in re.finditer(
@@ -138,13 +142,15 @@ def report(code: int, output: bytes) -> Data:
         code == 0
         and len(stages) == 2
         and all(not r["failed"] and not r["errors"] for r in stages)
-        and stages[0]["tests"] == stages[1]["tests"] >= 52
-        and "ORM exact and spaced conflicts blocked" in text
+        and stages[0]["tests"] == stages[1]["tests"] >= (1 if module else 52)
+        and (module is not None or "ORM exact and spaced conflicts blocked" in text)
         and text.strip().endswith("Private cluster stopped")
     )
     summary = []
     for row in stages:
         detail = f"{row['stage']} {row['tests']} pruebas"
+        if row["tests"] == 1:
+            detail = f"{row['stage']} 1 prueba"
         if row["failed"] or row["errors"]:
             for key, singular, plural in (
                 ("failed", "fallo", "fallos"),
@@ -172,10 +178,10 @@ def report(code: int, output: bytes) -> Data:
         exit=code,
         tests=sum(r["tests"] for r in stages),
         stages=stages,
-        command=["odoo-bin", "--test-tags", "/" + MODULE],
+        command=["odoo-bin", "--test-tags", "/" + (module or MODULE)],
         summary="Odoo · "
         + " · ".join(summary)
-        + " · Excel y cierre "
+        + (" · cierre " if module else " · Excel y cierre ")
         + ("OK" if ok else "sin validar"),
         digest=hashlib.sha256(output).hexdigest(),
         community=CORE,
@@ -256,53 +262,8 @@ def suite(root: Path, repo: Path, *, successor: bool = False) -> Data:
         git(Path(tmp), "clone", "--no-local", "--no-checkout", "--", str(repo), "base")
         base = Path(tmp) / "base"
         git(base, "checkout", BASE, "--", MODULE)
-        command = [
-            "bwrap",
-            "--unshare-all",
-            "--die-with-parent",
-            "--new-session",
-            "--ro-bind",
-            "/usr",
-            "/usr",
-            "--symlink",
-            "usr/bin",
-            "/bin",
-            "--symlink",
-            "usr/lib",
-            "/lib",
-            "--symlink",
-            "usr/lib64",
-            "/lib64",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
-            "--tmpfs",
-            "/tmp",
-        ]
-        for name in ("passwd", "group", "alternatives", "ssl/certs"):
-            command.extend(["--ro-bind", "/etc/" + name, "/etc/" + name])
-        for path, dest in [
-            (Path.home() / ".virtualenvs/v18", "/venv"),
-            (root / MODULE, "/custom/" + MODULE),
-            (base / MODULE, "/base/" + MODULE),
-            (core / "odoo", "/core/odoo"),
-            (core / "addons", "/core/addons"),
-            (core / "odoo-bin", "/core/odoo-bin"),
-        ]:
-            command.extend(["--ro-bind", str(path), dest])
-        result = subprocess.run(
-            [*command, "--chdir", "/tmp", "/bin/bash", "-se"],
-            input=script.encode(),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            timeout=240,
-            env={
-                "USER": pwd.getpwuid(os.getuid()).pw_name,
-                "HOME": "/tmp/home",
-                "LANG": "C.UTF-8",
-                "PATH": "/usr/lib/postgresql/16/bin:/usr/bin:/bin",
-            },
+        result = isolated(
+            core, script, [(root / MODULE, "/custom/" + MODULE), (base / MODULE, "/base/" + MODULE)]
         )
     data = report(result.returncode, result.stdout)
     if successor:
@@ -314,3 +275,56 @@ def suite(root: Path, repo: Path, *, successor: bool = False) -> Data:
         data["summary"] += " · base 52 " + ("OK" if data["original_52"] else "sin validar")
         data["summary"] += " · nombres " + ("OK" if data["independent"] else "sin validar")
     return data
+
+
+def isolated(
+    core: Path, script: str, mounts: list[tuple[Path, str]]
+) -> subprocess.CompletedProcess[bytes]:
+    command = [
+        "bwrap",
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--ro-bind",
+        "/usr",
+        "/usr",
+        "--symlink",
+        "usr/bin",
+        "/bin",
+        "--symlink",
+        "usr/lib",
+        "/lib",
+        "--symlink",
+        "usr/lib64",
+        "/lib64",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--tmpfs",
+        "/tmp",
+    ]
+    for name in ("passwd", "group", "alternatives", "ssl/certs"):
+        command.extend(["--ro-bind", "/etc/" + name, "/etc/" + name])
+    for path, dest in [
+        (Path.home() / ".virtualenvs/v18", "/venv"),
+        *mounts,
+        (core / "odoo", "/core/odoo"),
+        (core / "addons", "/core/addons"),
+        (core / "odoo-bin", "/core/odoo-bin"),
+    ]:
+        command.extend(["--ro-bind", str(path), dest])
+    result = subprocess.run(
+        [*command, "--chdir", "/tmp", "/bin/bash", "-se"],
+        input=script.encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=240,
+        env={
+            "USER": pwd.getpwuid(os.getuid()).pw_name,
+            "HOME": "/tmp/home",
+            "LANG": "C.UTF-8",
+            "PATH": "/usr/lib/postgresql/16/bin:/usr/bin:/bin",
+        },
+    )
+    return result
