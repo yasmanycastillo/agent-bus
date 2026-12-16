@@ -83,3 +83,29 @@ def test_successor_requires_extended_evidence(tmp_path, monkeypatch):
     assert ticket_odoo.suite(tmp_path, tmp_path, successor=True)["status"] == "insufficient"
     data = b"Original inventory tests passed\n" + data
     assert ticket_odoo.suite(tmp_path, tmp_path, successor=True)["status"] == "passed"
+
+
+def test_failed_odoo_run_preserves_counts_and_cause():
+    output = b"""ERROR db odoo.addons.mod.tests.test_names: ERROR: TestNames.test_reactivate
+  File "/custom/mod/tests/test_names.py", line 284, in test_reactivate
+ValueError: expected 3, got 2
+ERROR db odoo.tests.result: 0 failed, 1 error(s) of 67 tests when loading database 'db'
+"""
+    report = ticket_odoo.report(1, output)
+    assert report["status"] == "insufficient" and report["tests"] == 67
+    assert "67" in report["summary"] and "1 error" in report["summary"]
+    assert "TestNames.test_reactivate" in str(report["failures"])
+    assert "ValueError: expected 3, got 2" in str(report["failures"])
+    assert "284" in str(report["failures"])
+    assert ticket_odoo.report(0, output + GOOD * 2 + END)["status"] == "insufficient"
+
+
+def test_odoo_does_not_hide_failure_or_missing_summary():
+    result = ticket_odoo.report(
+        1,
+        GOOD
+        + b"FAIL: TestNames.test_name\nAssertionError: mismatch\nodoo.tests.result: 1 failed, 0 error(s) of 55 tests\n",
+    )
+    assert result["tests"] == 107 and "actualización" in result["summary"]
+    assert "1 fallo" in result["summary"]
+    assert "sin recuento" in ticket_odoo.report(1, b"")["summary"]

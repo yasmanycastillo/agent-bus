@@ -282,8 +282,16 @@ def test_return_limits_and_scope(project, tmp_path):
     assert not jobs.git(project, "status", "--porcelain")
 
 
-@pytest.mark.parametrize("verdict", ["approve", "changes_requested"])
-def test_successor_limits_preserve_parent(project, monkeypatch, verdict):
+@pytest.mark.parametrize(
+    ("verdict", "recover"),
+    [
+        ("approve", False),
+        ("changes_requested", False),
+        ("approve", True),
+        ("changes_requested", True),
+    ],
+)
+def test_successor_limits_preserve_parent(project, monkeypatch, verdict, recover):
     from agent_bus import ticket_odoo as o
 
     for path, source in [
@@ -350,7 +358,9 @@ def test_successor_limits_preserve_parent(project, monkeypatch, verdict):
                     ],
                 )
             )
-        assert "diff" in prompt and "return 1" in prompt
+        payload = json.loads(prompt.split("\n", 1)[1])
+        assert payload["files_version"] == "base" and "return 0" in payload["files"][o.SOURCE]
+        assert payload["diff"] == jobs.load(draft)["diff"] and "return 1" in payload["diff"]
         return response(dict(verdict=verdict, reason="review", risks="none"))
 
     monkeypatch.setattr(runtime, "invoke", invoke)
@@ -360,6 +370,7 @@ def test_successor_limits_preserve_parent(project, monkeypatch, verdict):
         lambda root, data: dict(
             status="passed",
             summary="fixture",
+            failures=[],
             tests=110,
             independent=True,
             command=["odoo-bin"],
@@ -368,7 +379,7 @@ def test_successor_limits_preserve_parent(project, monkeypatch, verdict):
     )
 
     def fake_start(folder, data, fd):
-        data["started"] = time.time()
+        data.setdefault("started", time.time())
         jobs.save(folder, data)
         monkeypatch.setattr(jobs, "notify", lambda *_: "fixture")
         jobs.supervise(folder)
@@ -377,9 +388,56 @@ def test_successor_limits_preserve_parent(project, monkeypatch, verdict):
     jobs.save(parent, {**old, "state": "rechazado"})
     assert cli.invoke(app, ["ticket", "iniciar", "--autorizar"]).exit_code != 0
     jobs.save(parent, old)
+    real_prompt = jobs.build_prompt
+
+    def broken_prompt(data, actor, workspace, feedback):
+        if actor == "bob" and data.get("revision"):
+            raise ValueError("Contexto del sucesor excesivo.")
+        return real_prompt(data, actor, workspace, feedback)
+
+    if recover:
+        monkeypatch.setattr(jobs, "build_prompt", broken_prompt)
     run = cli.invoke(app, ["ticket", "iniciar", "--autorizar"])
     assert run.exit_code == 0, run.output
     d = jobs.load(draft)
+    if recover:
+        assert len(calls) == 1 and d["state"] == "bloqueado" and d["spent"] == 10
+        monkeypatch.setattr(jobs, "build_prompt", real_prompt)
+        before = (draft / "ticket.json").read_bytes()
+        recorded = (draft / "bus.db").read_bytes()
+        dry = cli.invoke(app, ["ticket", "recuperar"])
+        assert dry.exit_code == 0 and d["sha"] in dry.output, dry.output
+        assert (
+            before == (draft / "ticket.json").read_bytes()
+            and recorded == (draft / "bus.db").read_bytes()
+        )
+        assert cli.invoke(app, ["ticket", "reanudar-revision"]).exit_code != 0
+        resume = ["ticket", "reanudar-revision", "--autorizar"]
+        for change in (
+            dict(uncertain=True),
+            dict(spent=11),
+            dict(rules=["private"]),
+            dict(max_calls=3),
+            dict(started=time.time() + 500),
+            dict(started=time.time() - runtime.LIMIT),
+            dict(sha="a" * 40),
+        ):
+            jobs.save(draft, {**d, **change})
+            assert cli.invoke(app, resume).exit_code != 0
+        jobs.save(draft, d)
+        patch = draft / "entrega-1.patch"
+        saved = patch.read_bytes()
+        patch.write_text("bad")
+        assert cli.invoke(app, resume).exit_code != 0
+        patch.write_bytes(saved)
+        assert len(calls) == 1
+        resumed = cli.invoke(app, resume)
+        assert resumed.exit_code == 0, resumed.output
+        after = jobs.load(draft)
+        assert after["started"] == d["started"] and after["sha"] == d["sha"]
+        assert after["revision"] == d["revision"] and after["reports"][0] == d["reports"][0]
+        assert cli.invoke(app, resume).exit_code != 0
+        d = after
     assert len(calls) == 2 and d["spent"] == 20, d
     if verdict == "approve":
         assert d["state"] == "pendiente de decisión", d.get("error")
@@ -417,3 +475,37 @@ def test_successor_reserve_and_overrun(project, monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="superior"):
         jobs.turn(tmp_path, d, "bob", project, "")
     assert jobs.load(tmp_path)["spent"] == 80001
+
+
+def test_successor_review_uses_base_once_and_rejects_oversize(tmp_path):
+    from agent_bus import ticket_odoo as o
+
+    base = tmp_path / "base"
+    candidate = tmp_path / "candidate"
+    source = "    def action_generate_template(self): pass\n    def action_import(self): pass\n"
+    for repo, n in ((base, 49000), (candidate, 65000)):
+        path = repo / o.SOURCE
+        path.parent.mkdir(parents=True)
+        path.write_text(source + "x" * n)
+    d = dict(
+        repo=str(base),
+        predecessor={},
+        files=[o.SOURCE],
+        tests=[],
+        rules=[],
+        text="test",
+        base="b" * 40,
+        sha="a" * 40,
+        diff="+" + "x" * 16000,
+        preview={"tests": 67},
+    )
+    assert jobs.review_capacity(base, d) >= 30000
+    with pytest.raises(ValueError, match="excesivo"):
+        jobs.prompt_files(candidate, d)
+    data = json.loads(jobs.build_prompt(d, "bob", candidate, "").split("\n", 1)[1])
+    assert data["diff"] == d["diff"] and data["verification"] == d["preview"]
+    assert data["candidate"] == d["sha"] and data["base"] == d["base"]
+    with pytest.raises(ValueError, match="Contexto excesivo"):
+        jobs.build_prompt(dict(d, diff="+" * 50000), "bob", candidate, "")
+    with pytest.raises(ValueError, match="Falta espacio"):
+        jobs.review_capacity(base, dict(d, text="t" * 15000))

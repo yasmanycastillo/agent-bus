@@ -39,6 +39,13 @@ createdb -T template0 -E UTF8 codec_preparacion
 
 args=(-c /dev/null --db_host=/tmp/socket --db_port=54182 --db_user="$USER" --data-dir=/tmp/data
       --no-http --max-cron-threads=0 --without-demo=all --logfile=/tmp/odoo.log)
+show_errors() {
+    awk '
+        /^[0-9][0-9][0-9][0-9]-/ { capture = / ERROR | CRITICAL |FAIL:|ERROR:/ }
+        /odoo.tests.result/ { print; next }
+        capture && (/ ERROR | CRITICAL |FAIL:|ERROR:|^  File "\/custom\/|^[[:alnum:]_.]+(Error|Exception):/) { print }
+    ' /tmp/odoo.log | tail -50
+}
 odoo() { /venv/bin/python -B /core/odoo-bin "${args[@]}" "$@"; }
 common=/core/odoo/addons,/core/addons
 mod=sync_inventory_adjustment
@@ -60,7 +67,7 @@ for db in codec_preparacion upgrade; do
     if [[ "$db" = upgrade ]]; then mode=-u; fi
     : > /tmp/odoo.log
     odoo -d "$db" --addons-path="$common,/custom" "$mode" "$mod" --test-tags "/$mod" --stop-after-init || {
-        grep -E 'FAIL:|ERROR:|odoo.tests.result' /tmp/odoo.log
+        show_errors
         exit 1
     }
     grep 'odoo.tests.result' /tmp/odoo.log
@@ -105,8 +112,9 @@ mkdir /tmp/original
 cp -R /custom/"$mod" /tmp/original/
 cp -R /base/"$mod"/tests/. /tmp/original/"$mod"/tests/
 : > /tmp/odoo.log
+echo 'Checking original suite'
 odoo -d upgrade --addons-path="$common,/tmp/original" -u "$mod" --test-tags "/$mod" --stop-after-init || {
-    grep -E 'FAIL:|ERROR:' /tmp/odoo.log
+    show_errors
     exit 1
 }
 grep -Fq 'odoo.tests.result: 0 failed, 0 error(s) of 52 tests' /tmp/odoo.log
@@ -116,32 +124,60 @@ echo 'Original inventory tests passed'
 
 def report(code: int, output: bytes) -> Data:
     text = output.decode(errors="replace")
-    counts = [
-        int(n)
-        for n in re.findall(r"odoo.tests.result: 0 failed, 0 error\(s\) of (\d+) tests", text)
-    ]
+    stages: list[Data] = []
+    for match in re.finditer(
+        r"odoo\.tests\.result: (\d+) failed, (\d+) error\(s\) of (\d+) tests", text
+    ):
+        failed, errors, count = map(int, match.groups())
+        stage = ("instalación", "actualización", "originales")[min(len(stages), 2)]
+        stages.append(dict(stage=stage, tests=count, failed=failed, errors=errors))
     ok = (
         code == 0
-        and len(counts) == 2
-        and counts[0] == counts[1] >= 52
+        and len(stages) == 2
+        and all(not r["failed"] and not r["errors"] for r in stages)
+        and stages[0]["tests"] == stages[1]["tests"] >= 52
         and "ORM exact and spaced conflicts blocked" in text
         and text.strip().endswith("Private cluster stopped")
     )
+    summary = []
+    for row in stages:
+        detail = f"{row['stage']} {row['tests']} pruebas"
+        if row["failed"] or row["errors"]:
+            for key, singular, plural in (
+                ("failed", "fallo", "fallos"),
+                ("errors", "error", "errores"),
+            ):
+                count = row[key]
+                detail += f", {count} {singular if count == 1 else plural}"
+        summary.append(detail)
+    if not stages:
+        summary.append("sin recuento de pruebas")
+    elif len(stages) == 1:
+        summary.append("actualización sin recuento")
+    causes = []
+    lines = text.splitlines()
+    # Odoo also logs stacks for warnings. Ignore these before the first failure.
+    start = next((i for i, line in enumerate(lines) if "FAIL:" in line or "ERROR:" in line), 0)
+    for line in lines[start:]:
+        if re.search(
+            r"FAIL:|ERROR:| CRITICAL |^  File \"/custom/|^[\w.]+(?:Error|Exception):|error:", line
+        ):
+            line = re.sub(r"^.*? (ERROR:|FAIL:) ", r"\1 ", line)
+            causes.append("".join(c for c in line.strip() if c.isprintable())[:300])
     return dict(
         status="passed" if ok else "insufficient",
         exit=code,
-        tests=sum(counts),
+        tests=sum(r["tests"] for r in stages),
+        stages=stages,
         command=["odoo-bin", "--test-tags", "/" + MODULE],
-        summary=f"Odoo instalación y actualización {counts} · Excel y cierre "
+        summary="Odoo · "
+        + " · ".join(summary)
+        + " · Excel y cierre "
         + ("OK" if ok else "sin validar"),
         digest=hashlib.sha256(output).hexdigest(),
         community=CORE,
         base=BASE,
-        failures=[
-            line[:240]
-            for line in text.splitlines()
-            if "FAIL:" in line or "Error:" in line or "error:" in line
-        ][:4],
+        failures=causes[:8],
     )
 
 

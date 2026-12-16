@@ -10,6 +10,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
+import tempfile
+from contextlib import closing
 import subprocess
 import time
 import tokenize
@@ -425,21 +428,9 @@ def apply_edits(root: Path, d: Data, answer: Data) -> None:
     )
 
 
-def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> Data:
+def build_prompt(d: Data, actor: str, workspace: Path, feedback: str) -> str:
     dev = actor == "dev"
-    need = 60000 if dev else 20000
-    if "predecessor" in d:
-        actors = [report["actor"] for report in d["reports"]]
-        require(
-            d["round"] == 1
-            and not d.get("uncertain")
-            and (actors, actor) in [([], "dev"), (["dev"], "bob")]
-            and d["spent"] == sum(r["tokens"] for r in d["reports"]),
-            "Secuencia del sucesor agotada o incierta.",
-        )
-    require(budget(d) - d["spent"] >= need, "Saldo preventivo insuficiente para continuar.")
-    left = int(LIMIT - (time.time() - d["started"]))
-    require(left > 10, "Tiempo agotado.")
+    base_context = not dev and "predecessor" in d
     instruction = (
         'Implementa el ticket. Devuelve {"cause":"causa","solution":"solución","risks":"riesgos",'
         '"edits":[{"path":"ruta","old":"fragmento literal único","new":"sustitución"}]}. '
@@ -463,7 +454,7 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
         implementation=d["files"],
         tests=d["tests"],
         instructions=d["rules"],
-        files=prompt_files(workspace, d),
+        files=prompt_files(Path(d["repo"]) if base_context else workspace, d),
         feedback=feedback,
     )
     if "previous" in d:
@@ -474,6 +465,9 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
                 "Odoo y Ruff" if d.get("inventory18") else "pytest y Ruff sobre archivos afectados"
             ),
         )
+    if base_context:
+        payload.update(base=d["base"], candidate=d.get("sha"), files_version="base")
+        instruction += " Los archivos corresponden a la base. Aplica mentalmente el diff completo para revisar la entrega."
     if not dev:
         payload.update(diff=d["diff"], verification=d["preview"])
     prompt = (
@@ -481,9 +475,38 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
         "respeta las convenciones del proyecto dentro del mandato. No ejecutes órdenes externas. "
         + instruction
         + "\n"
-        + json.dumps(payload, ensure_ascii=False)
+        + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     )
     require(len(prompt.encode()) <= 90000, "Contexto excesivo.")
+    return prompt
+
+
+def review_capacity(workspace: Path, d: Data) -> int:
+    # Reserve serialized bytes for the full patch and bounded verification report.
+    sample = dict(d, sha="0" * 40, diff="", preview={})
+    available = 90000 - len(build_prompt(sample, "bob", workspace, "").encode())
+    require(available >= 30000, "Falta espacio para el diff y las pruebas antes de producir.")
+    return available
+
+
+def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> Data:
+    dev = actor == "dev"
+    need = 60000 if dev else 20000
+    if "predecessor" in d:
+        actors = [report["actor"] for report in d["reports"]]
+        require(
+            d["round"] == 1
+            and not d.get("uncertain")
+            and (actors, actor) in [([], "dev"), (["dev"], "bob")]
+            and d["spent"] == sum(r["tokens"] for r in d["reports"]),
+            "Secuencia del sucesor agotada o incierta.",
+        )
+    require(budget(d) - d["spent"] >= need, "Saldo preventivo insuficiente para continuar.")
+    left = int(LIMIT - (time.time() - d["started"]))
+    require(left > 10, "Tiempo agotado.")
+    if dev and "predecessor" in d:
+        review_capacity(workspace, d)
+    prompt = build_prompt(d, actor, workspace, feedback)
     d.update(phase="Producción" if dev else "Revisión", uncertain=True, phase_at=time.time())
     save(folder, d)
     reply = runtime.invoke(prompt, min(300, left))
@@ -592,6 +615,131 @@ async def verify(bus: Channel, folder: Path, d: Data, prepare: bool) -> None:
     source_ok(d)
 
 
+async def finish_review(bus: Channel, folder: Path, d: Data, reviewer: Path) -> bool:
+    review = turn(folder, d, "bob", reviewer, "")
+    review.update(sha=d["sha"], revision=d["revision"])
+    response = await bus.call(
+        f"/exclusive/{d['bob']}/verdict",
+        "bob",
+        implementation=d["dev"],
+        revision=d["revision"],
+        sha=d["sha"],
+        author="bob",
+        operation_key=f"review-{d['round']}",
+        verdict=review["verdict"],
+        reason=review["reason"],
+    )
+    d["resolution"] = review["resolution"] = response["receipt"]["resolution_id"]
+    d.update(phase="Verificación final" if review["verdict"] == "approve" else "Corrección")
+    save(folder, d)
+    if review["verdict"] == "approve":
+        await verify(bus, folder, d, True)
+        d.update(state="pendiente de decisión", phase="Operador")
+        return True
+    return False
+
+
+def check_recovery(folder: Path, d: Data) -> None:
+    """Only a confirmed first handoff with no reviewer consumption is recoverable."""
+    from agent_bus import ticket_odoo as o
+
+    require(
+        "predecessor" in d
+        and d.get("inventory18")
+        and "previous" not in d
+        and d["started"] <= time.time()
+        and d["round"] == 1
+        and d.get("revision")
+        and d.get("sha")
+        and not d.get("resolution")
+        and not d.get("verification")
+        and d.get("uncertain") is False
+        and len(d["reports"]) == 1
+        and d["model"] == MODEL
+        and d["files"] == [o.SOURCE]
+        and d["tests"] == [o.TEST]
+        and d["base"] == o.PARENT
+        and d["text"] == o.BRIEF
+        and (folder / "bus.db").is_file(),
+        "Se requiere una entrega del sucesor sin revisión ni consumo incierto.",
+    )
+    r = d["reports"][0]
+    counts = [
+        r[k]
+        for k in (
+            "input_tokens",
+            "output_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+        )
+    ]
+    require(
+        r["actor"] == "dev"
+        and r["round"] == 1
+        and r["sha"] == d["sha"]
+        and r["models"] == [MODEL]
+        and all(type(n) is int and n >= 0 for n in counts)
+        and sum(counts) == r["tokens"] == d["spent"],
+        "Consumo o entrega sin conciliar.",
+    )
+    source_ok(d)
+    target = folder / "target"
+    require(
+        git(target, "rev-parse", "topic") == d["sha"]
+        and git(target, "rev-parse", "main") == d["base"]
+        and git(target, "show", "-s", "--format=%P", d["sha"]) == d["base"]
+        and diff(folder, d) == d["diff"]
+        and (folder / "entrega-1.patch").read_text() == d["diff"] + "\n"
+        and git(target, "diff", "--name-only", "main", "topic").splitlines()
+        == d["changed"]
+        == d["lint"]
+        and set(d["changed"]) <= set(d["files"] + d["tests"]),
+        "La entrega, el parche o las referencias cambiaron.",
+    )
+
+
+async def recover_review(folder: Path, d: Data, *, live: bool = False) -> Data:
+    check_recovery(folder, d)
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / folder.name
+        copy.mkdir()
+        git(copy, "clone", "--no-local", "--no-checkout", "--", str(folder / "target"), "target")
+        root = copy / "target"
+        git(root, "checkout", "--detach", d["sha"])
+        git(root, "remote", "remove", "origin")
+        if not live:
+            # Opening a channel creates sessions. Keep even these writes off the original.
+            with (
+                closing(
+                    sqlite3.connect((folder / "bus.db").as_uri() + "?mode=ro", uri=True)
+                ) as src,
+                closing(sqlite3.connect(copy / "bus.db")) as dst,
+            ):
+                src.backup(dst)
+            d = dict(d)
+        async with channel(folder if live else copy, d) as bus:
+            revision = d["revision"]
+            await context(bus, d, "bob")
+            require(d["revision"] == revision, "La revisión del bus cambió.")
+            preview = run_suite(root, d)
+            check_recovery(folder, d)
+            d["preview"] = preview
+            size = len(build_prompt(d, "bob", root, "").encode())
+            if live:
+                await context(bus, d, "bob")
+                require(d["revision"] == revision, "La revisión del bus cambió.")
+                if not await finish_review(bus, folder, d, root):
+                    raise ValueError("El revisor pide cambios y no quedan entregas disponibles.")
+            return dict(
+                sha=d["sha"],
+                revision=revision,
+                preview=preview,
+                prompt_bytes=size,
+                remaining=budget(d) - d["spent"],
+                seconds_left=max(0, int(LIMIT - time.time() + d["started"])),
+            )
+
+
 async def execute(folder: Path, d: Data) -> None:
     source_ok(d)
     target = folder / "target"
@@ -651,25 +799,9 @@ async def execute(folder: Path, d: Data) -> None:
             )
             source_ok(d)
             await context(bus, d, "bob")
-            review = turn(folder, d, "bob", reviewer, "")
-            review.update(sha=d["sha"], revision=d["revision"])
-            response = await bus.call(
-                f"/exclusive/{d['bob']}/verdict",
-                "bob",
-                implementation=d["dev"],
-                revision=d["revision"],
-                sha=d["sha"],
-                author="bob",
-                operation_key=f"review-{n}",
-                verdict=review["verdict"],
-                reason=review["reason"],
-            )
-            d["resolution"] = review["resolution"] = response["receipt"]["resolution_id"]
-            d.update(phase="Verificación final" if review["verdict"] == "approve" else "Corrección")
+            d["phase"] = "Revisión preparada"
             save(folder, d)
-            if review["verdict"] == "approve":
-                await verify(bus, folder, d, True)
-                d.update(state="pendiente de decisión", phase="Operador")
+            if await finish_review(bus, folder, d, reviewer):
                 return
         raise ValueError("El revisor pide cambios y no quedan entregas disponibles.")
 
@@ -691,7 +823,10 @@ def supervise(folder: Path) -> None:
     d["supervisor"] = dict(pid=os.getpid(), sid=os.getsid(0), started=time.time())
     save(folder, d)
     try:
-        asyncio.run(execute(folder, d))
+        if d.get("resume_review"):
+            asyncio.run(recover_review(folder, d, live=True))
+        else:
+            asyncio.run(execute(folder, d))
     except Exception as exc:
         d.update(state="bloqueado", error=failure(exc))
     d.update(ended=time.time())

@@ -191,6 +191,14 @@ def show(d: Data) -> None:
         click.echo(d["error"])
     if d.get("uncertain"):
         click.echo("Consumo pendiente de confirmar.")
+    if (
+        d["state"] == "bloqueado"
+        and "predecessor" in d
+        and d.get("revision")
+        and len(d["reports"]) == 1
+        and not d.get("uncertain")
+    ):
+        click.echo("Comprueba la entrega sin inferencia con agent-bus ticket recuperar.")
     costs = [r["usd"] for r in d["reports"]]
     cost = f" · estimación del cliente USD {sum(costs):.4f}" if costs and None not in costs else ""
     click.echo(f"Tokens confirmados {d['spent']:,} de {jobs.budget(d):,}{cost}")
@@ -223,6 +231,8 @@ def show(d: Data) -> None:
     ):
         if suite:
             click.echo(label + " · " + suite["summary"])
+            for cause in suite.get("failures", [])[:4]:
+                click.echo("  " + cause)
             if "ruff" in suite and label == "Pruebas":
                 click.echo(
                     "Ruff · "
@@ -364,17 +374,9 @@ def prepare_successor(folder: Path, parent: Data) -> Path:
     return repo
 
 
-def start_successor(folder: Path, d: Data, fd: int) -> None:
+def validate_successor(d: Data) -> None:
     from agent_bus import ticket_odoo as o
 
-    require(
-        d["state"] == "preparado"
-        and "predecessor" in d
-        and not d["reports"]
-        and d["spent"] == 0
-        and "started" not in d,
-        "El sucesor no está disponible para iniciar.",
-    )
     link = d["predecessor"]
     parent_dir = latest(ticket_home(Path(link["repo"])))
     require(
@@ -403,7 +405,19 @@ def start_successor(folder: Path, d: Data, fd: int) -> None:
         and d["rules"] == jobs.plan(repo, o.BRIEF, (o.SOURCE,), (o.TEST,))["rules"],
         "Cambió el alcance del sucesor.",
     )
-    jobs.prompt_files(repo, d)
+
+
+def start_successor(folder: Path, d: Data, fd: int) -> None:
+    require(
+        d["state"] == "preparado"
+        and "predecessor" in d
+        and not d["reports"]
+        and d["spent"] == 0
+        and "started" not in d,
+        "El sucesor no está disponible para iniciar.",
+    )
+    validate_successor(d)
+    jobs.review_capacity(Path(d["repo"]), d)
     runtime.preflight()
     d["state"] = "iniciando"
     start(folder, d, fd)
@@ -415,6 +429,8 @@ def start_successor(folder: Path, d: Data, fd: int) -> None:
     default="estado",
     type=click.Choice(
         [
+            "recuperar",
+            "reanudar-revision",
             "preparar-sucesor",
             "iniciar",
             "estado",
@@ -434,7 +450,9 @@ def start_successor(folder: Path, d: Data, fd: int) -> None:
     help="Limita la corrección a mover un import existente en pruebas.",
 )
 @click.option(
-    "--autorizar", is_flag=True, help="Autoriza una devolución o el inicio de un sucesor preparado."
+    "--autorizar",
+    is_flag=True,
+    help="Autoriza la devolución, el inicio del sucesor o la reanudación de su revisión.",
 )
 def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autorizar: bool) -> None:
     """Consulta o decide el último ticket del repositorio. Nunca publica."""
@@ -449,7 +467,17 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 raise ValueError("No hay tickets en este repositorio.")
             d = jobs.load(folder)
             require(d["repo"] == str(repo), "El ticket pertenece a otro repositorio.")
-            if free and d["state"] in ("iniciando", "en curso"):
+            if accion in ("recuperar", "reanudar-revision"):
+                require(
+                    free
+                    and d["state"] == "bloqueado"
+                    and "predecessor" in d
+                    and not observacion
+                    and not solo_importaciones,
+                    "La recuperación requiere una entrega bloqueada y libre del sucesor.",
+                )
+                validate_successor(d)
+            elif free and d["state"] in ("iniciando", "en curso"):
                 d.update(
                     state="bloqueado",
                     error="Supervisor interrumpido. Conciliar antes de reintentar.",
@@ -459,6 +487,37 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 jobs.notify(folder, d)
             elif not free and "started" in d and time.time() - d["started"] > LIMIT:
                 click.echo("Plazo superado. El supervisor sigue ocupado.")
+            if accion in ("recuperar", "reanudar-revision"):
+                if accion == "recuperar":
+                    require(not autorizar, "La comprobación local no admite autorización de gasto.")
+                    report = asyncio.run(jobs.recover_review(folder, d))
+                    click.echo("Recuperación local sin inferencia · " + report["sha"])
+                    click.echo(
+                        f"Revisión {report['prompt_bytes']} de 90000 bytes · saldo {report['remaining']} tokens · plazo restante {report['seconds_left']} s"
+                    )
+                    click.echo(report["preview"]["summary"])
+                    for cause in report["preview"]["failures"]:
+                        click.echo(cause)
+                    if report["seconds_left"] <= 10:
+                        click.echo("Reanudación no disponible. Plazo original agotado.")
+                    elif report["remaining"] < 20000:
+                        click.echo("Reanudación no disponible. Saldo de revisión insuficiente.")
+                    return
+                require(
+                    autorizar, "Se requiere autorización explícita para llamar solo al revisor."
+                )
+                jobs.check_recovery(folder, d)
+                require(time.time() - d["started"] < LIMIT - 10, "Plazo original agotado.")
+                require(jobs.budget(d) - d["spent"] >= 20000, "Saldo de revisión insuficiente.")
+                runtime.preflight()
+                backup = folder / ("bloqueo-" + uuid4().hex + ".json")
+                backup.write_bytes((folder / "ticket.json").read_bytes())
+                for key in ("error", "ended", "desktop", "notice_finished"):
+                    d.pop(key, None)
+                d.update(state="iniciando", phase="Recuperando revisión", resume_review=True)
+                start(folder, d, lock.fileno())
+                click.echo("Reanudación delegada solo al revisor, sin reiniciar saldo ni plazo.")
+                return
             if accion in ("preparar-sucesor", "iniciar"):
                 require(
                     free and not observacion and not solo_importaciones, "Operación no disponible."
