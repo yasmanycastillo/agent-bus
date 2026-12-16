@@ -22,6 +22,14 @@ agent-bus ticket aceptar
 agent-bus ticket rechazar
 ```
 
+Si la primera entrega necesita ajustes, puedes devolverla con una observación en lenguaje natural. La solicitud conserva la primera aprobación y abre otra revisión sobre un commit nuevo. Por ejemplo, para limitar la operación al movimiento de un import existente en un archivo de pruebas se usa la opción siguiente.
+
+```sh
+agent-bus ticket corregir "Mueve el import tardío al bloque inicial de terceros" --solo-importaciones
+```
+
+En una devolución ordinaria omite la opción para permitir cambios de implementación dentro del alcance y nuevas pruebas al final. Se exige confirmación del envío. Se usa la segunda entrega disponible y el saldo original con el mismo plazo desde el lanzamiento, incluida la espera por la decisión. Para esta devolución se exigen pytest y Ruff sobre los archivos afectados. La primera aprobación permanece en `agent-bus ticket anterior`. Solo se puede decidir sobre la entrega actual. El rechazo cierra la solicitud sin reactivar al productor.
+
 La aceptación registra tu decisión local y comprueba de nuevo que la entrega verificada sigue vigente. Tu rama permanece intacta. Para recuperar el parche y el historial, `agent-bus ticket detalle` muestra la carpeta privada del encargo y la evidencia técnica. El parche acumulado de la última entrega queda en esa carpeta. La integración requiere una actuación posterior por el proceso normal del equipo.
 
 Si el estado es bloqueado, consulta el detalle. Comprueba el último paso y el consumo antes de cerrar con rechazo. La pérdida del supervisor se detecta al consultar el ticket. Nunca se repite automáticamente una llamada incierta. Un bloqueo por autenticación requiere revisar la sesión de Claude. Un bloqueo por deriva requiere comprobar si cambió la copia de origen. Un rechazo conserva el expediente y permite un nuevo encargo.
@@ -57,6 +65,6 @@ El verificador Git recompone en un clon temporal, ejecuta pytest en lectura sin 
 
 El perfil propone 120.000 tokens nominales por ticket. Como referencia, una entrega anterior de otra tarea consumió 52.942 entre ambos roles. Dos rondas similares sumarían 105.884, con 14.116 de margen. Se exige saldo de 60.000 antes de producir y 20.000 antes de revisar. Máximo de cuatro invocaciones de cliente, 300 segundos por invocación y 30 minutos nominales por ticket. Una fase en curso puede rebasar el plazo. Se cuentan entrada, salida y caché al retorno. El coste comunicado por el cliente es una estimación, no una factura. El exceso de una llamada y el saldo desconocido tras una interrupción son riesgos abiertos.
 
-## Caso real pendiente de autorización
+## Caso real de validación YAML
 
-En Agent Bus, `load_config` lanza AttributeError para `reputation: []` y acepta una cadena donde espera un objeto de pesos con `reputation: {weights: invalid}`. Se reprodujeron ambos comportamientos con YAML temporal. Las siete pruebas previas de configuración pasan. El encargo debe rechazar ambos casos con ValueError, conservar configuraciones válidas y valores por defecto y aportar pruebas específicas. La selección prevista comprende `src/agent_bus/config.py`, `tests/unit/test_config.py`, `AGENTS.md` y `CLAUDE.md`. No se ha delegado ni corregido todavía este defecto.
+En Agent Bus, `load_config` lanza AttributeError para `reputation: []` y acepta una cadena donde espera un objeto de pesos con `reputation: {weights: invalid}`. Se reprodujeron ambos comportamientos con YAML temporal. Las siete pruebas previas de configuración pasan. El encargo debe rechazar ambos casos con ValueError, conservar configuraciones válidas y valores por defecto y aportar pruebas específicas. La selección prevista comprende `src/agent_bus/config.py`, `tests/unit/test_config.py`, `AGENTS.md` y `CLAUDE.md`. El ticket ya se ejecutó y se devolvió una vez. La entrega corregida espera la decisión final. Véase la [retrospectiva y prueba de continuidad pendiente](retrospectiva-ticket-yaml.md).
