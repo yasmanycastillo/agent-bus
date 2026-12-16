@@ -106,7 +106,12 @@ def participant(data: Data, root: Path, prompt: str) -> tuple[Data, Data]:
             "Read,Edit" if producer else "Read",
         ]
     else:
-        args += PYTHON + ["-c", FIXTURE, "dev" if producer else "bob", data["scenario"]]
+        fixture = FIXTURE
+        if data.get("protocol") == "H28":
+            import h28
+
+            fixture = h28.FIXTURE
+        args += PYTHON + ["-c", fixture, "dev" if producer else "bob", data["scenario"]]
     start = time.time()
     p = subprocess.run(
         args, input=prompt, env=env, capture_output=True, text=True, timeout=data["timeout"]

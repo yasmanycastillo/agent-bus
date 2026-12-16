@@ -162,6 +162,9 @@ def test_human_timing():
     assert "operational_autonomy_pct" not in d
     direct.record_observations(d, dict(attention_s=20, decision_s=10))
     assert d["potential_s"] == d["operational_autonomy_pct"] == 80
+    direct.record_observations(d, {"secondary_activity": "parcial"})
+    with pytest.raises(ValueError):
+        direct.record_observations(d, {"secondary_activity": "completa"})
     for invalid in (
         dict(continuous_s=[101]),
         dict(blocked_s=80, usable_autonomy_s=30),
@@ -204,3 +207,44 @@ def test_client_error_usage(monkeypatch, tmp_path):
         dict(engine="claude", role="dev", model="fixture", timeout=1), tmp_path, ""
     )
     assert usage["failed"] and usage["tokens"] == 10
+
+
+@pytest.mark.parametrize("mode", ["B2", "C2"])
+def test_h28_pair(tmp_path, mode):
+    root = tmp_path / mode
+    direct.initialize(
+        root, mode, "deterministic", "correction", direct.h28.BRIEF, "fixture", protocol="H28"
+    )
+    initial = observe(root)
+    assert initial["remaining"] == 80000 and initial["rounds"] == 2
+    assert initial["contract"] == direct.h28.CONTRACT
+    assert {p.name for p in (root / "target").iterdir()} == {
+        ".git",
+        "duration.py",
+        "test_duration.py",
+    }
+    if mode == "B2":
+        direct.operate(root, "begin")
+        for _ in range(2):
+            direct.operate(root, "produce")
+            direct.operate(root, "review", sha=read(root)["sha"])
+            verdict = read(root)["reports"][-1]
+            direct.operate(root, "decide", decision=verdict["verdict"], reason=verdict["reason"])
+    else:
+        direct.operate(root, "run")
+    d = observe(root)
+    assert (
+        d["state"] == "awaiting_human" and d["accepted"] is None and d["independent"] == "129/129"
+    )
+    assert d["manual_sha"] == d["manual_verdict"] == (2 if mode == "B2" else 0)
+    assert d["round"] == 2 and d["reports"][1]["verdict"] == "changes_requested"
+    if mode == "C2":
+        assert (
+            d["evidence"]["result"]["tree"] == d["tree"]
+            and not d["evidence"]["publication_authorized"]
+        )
+    else:
+        assert not (root / "lab.db").exists()
+    assert direct.worker.isolated(root / "bob-1", ["-c", direct.h28.RESERVED]).returncode != 0
+    direct.operate(root, "accept", reason="synthetic only")
+    assert observe(root)["accepted"]

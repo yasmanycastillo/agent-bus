@@ -29,6 +29,7 @@ from agent_bus.core.registry import AgentRegistry
 from agent_bus.reputation.database import Database
 
 import direct_worker as worker
+import h28
 from pilot import coordinate, git, save
 
 Data = dict[str, Any]
@@ -75,22 +76,28 @@ def initialize(
     brief: str,
     model: str,
     extra: list[str] | None = None,
+    protocol: str = "H25",
 ) -> None:
     require(engine != "claude" or scenario == "straight", "No injected faults in measured runs")
     require(brief.strip() and len(brief) < 1600, "Invalid objective")
-    contract = CONTRACT + (extra or [])
+    require(protocol in ("H25", "H28"), "unknown protocol")
+    extended = protocol == "H28"
+    require(not extended or scenario in ("straight", "correction"), "unsupported H28 scenario")
+    contract = (h28.CONTRACT if extended else CONTRACT) + (extra or [])
     root.mkdir(mode=0o700)
     repo = root / "target"
     repo.mkdir()
     git(repo, "init", "-qb", "main")
-    (repo / "duration.py").write_text("def millis(text):\n    raise NotImplementedError\n")
-    (repo / "test_duration.py").write_text(ORIGINAL)
+    (repo / "duration.py").write_text(
+        h28.START if extended else "def millis(text):\n    raise NotImplementedError\n"
+    )
+    (repo / "test_duration.py").write_text(h28.VISIBLE if extended else ORIGINAL)
     git(repo, "add", ".")
-    git(repo, "commit", "-qm", "H25 duration")
+    git(repo, "commit", "-qm", protocol + " duration")
     git(repo, "worktree", "add", "-qb", "topic", str(root / "dev"))
     base = git(repo, "rev-parse", "HEAD")
     d = dict(
-        protocol="H25",
+        protocol=protocol,
         mode=mode,
         engine=engine,
         scenario=scenario,
@@ -104,7 +111,7 @@ def initialize(
         state="ready",
         accepted=None,
         round=0,
-        remaining=20000,
+        remaining=80000 if extended else 20000,
         limit_s=1800,
         rounds=2,
         reports=[],
@@ -223,6 +230,7 @@ async def turn(root: Path, d: Data, role: str, url: str, sessions: dict[str, str
     data = {
         k: d[k]
         for k in (
+            "protocol",
             "role",
             "mode",
             "engine",
@@ -335,13 +343,15 @@ async def verify(root: Path, d: Data, url: str, sessions: dict[str, str]) -> Non
         hashlib.sha256((review / "duration.py").read_bytes()).hexdigest() == d["seen"][-1],
         "review snapshot changed",
     )
-    result = await asyncio.to_thread(worker.isolated, review, ["-c", RESERVED])
+    program, expected = (h28.RESERVED, "129/129") if d["protocol"] == "H28" else (RESERVED, "8/8")
+    result = await asyncio.to_thread(worker.isolated, review, ["-c", program])
     d.update(
         tree=tree,
-        quality=result.returncode == 0 and result.stdout.strip() == "8/8",
+        quality=result.returncode == 0 and result.stdout.strip() == expected,
         unchanged=True,
         finished=time.time(),
     )
+    d["independent"] = expected if d["quality"] else "failed"
     stable(root, d)
     require(d["quality"], "independent evaluation failed")
     require(d["finished"] - d["started"] <= d["limit_s"], "deadline exceeded")
@@ -394,6 +404,8 @@ def show(d: Data) -> None:
             {
                 k: d.get(k)
                 for k in (
+                    "protocol",
+                    "independent",
                     "mode",
                     "engine",
                     "state",
@@ -412,6 +424,7 @@ def show(d: Data) -> None:
                     "reports",
                     "objective",
                     "manual_code",
+                    "secondary_activity",
                     "attention_s",
                     "usable_autonomy_s",
                     "coordination_s",
@@ -452,6 +465,12 @@ def record_observations(d: Data, observed: Data) -> None:
     }
     costs = {"coordination_cost", "marginal_cost", "imputed_cost"}
     for key, val in observed.items():
+        if key == "secondary_activity":
+            require(
+                d.get("secondary_activity") is None and val in ("completa", "parcial", "ninguna"),
+                "invalid or duplicate secondary activity",
+            )
+            continue
         require(
             key in durations | counts | costs | {"continuous_s"} and d.get(key) is None,
             "unknown or previously recorded field",
@@ -521,7 +540,7 @@ def operate(
             show(json.loads(path.read_text()) | {"state": "running"})
             return
         d = json.loads(path.read_text())
-        require(d["protocol"] == "H25", "wrong experiment")
+        require(d["protocol"] in ("H25", "H28"), "wrong experiment")
         if d.get("pending"):
             if d["engine"] == "claude":
                 d["remaining"] = None
@@ -630,6 +649,7 @@ if __name__ == "__main__":
         "action",
         choices="init run begin produce review decide status note metrics abort accept decline".split(),
     )
+    parser.add_argument("--protocol", choices=["H25", "H28"], default="H25")
     parser.add_argument("--mode", choices=["B2", "C2"], default="C2")
     parser.add_argument("--engine", choices=["deterministic", "claude"], default="deterministic")
     parser.add_argument("--model", default="claude-opus-5-5")
@@ -640,7 +660,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--brief",
-        default="Convert signed duration strings to milliseconds. Never publish or change tests.",
+        default=None,
     )
     parser.add_argument("--criterion", action="append")
     parser.add_argument("--sha", default="")
@@ -651,7 +671,20 @@ if __name__ == "__main__":
     try:
         if a.action == "init":
             initialize(
-                a.folder.resolve(), a.mode, a.engine, a.scenario, a.brief, a.model, a.criterion
+                a.folder.resolve(),
+                a.mode,
+                a.engine,
+                a.scenario,
+                a.brief
+                if a.brief is not None
+                else (
+                    h28.BRIEF
+                    if a.protocol == "H28"
+                    else "Convert signed duration strings to milliseconds. Never publish or change tests."
+                ),
+                a.model,
+                a.criterion,
+                a.protocol,
             )
         else:
             operate(

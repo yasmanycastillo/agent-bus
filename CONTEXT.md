@@ -2,6 +2,10 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## H28 · second direct pair
+
+[Operator card 28](docs/research/consolidacion/28-h28.md). New synthetic availability task, B2 first then C2, two clean folders under H28-zjJlYm. Both deterministic rehearsals corrected a defect and reached human decision with 129/129 independent checks. Live exercise pending. Nominal 80,000 tokens per arm proposed for operator approval. Preserve H25 and use the existing Max shell. No publication or automatic acceptance. ADR-004 Proposed.
+
 ## H25 · both measured runs held
 
 [Results 27](docs/research/consolidacion/27-h25.md) supersede the launch instructions below. Both reviewers returned usage over the nominal cap before a verdict was recorded. No independent quality result or acceptance. Preserve both folders and the verified private archive. Do not retry these runs. B2 included a guided exchange before review. The operator waited for the producer, reported no discomfort with the SHA transfer, found B2 too brief to switch tasks and expressed no preference between modes. Attention duration and marginal costs remain unmeasured.
