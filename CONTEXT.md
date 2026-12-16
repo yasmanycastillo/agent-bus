@@ -2,6 +2,12 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Direct calibration · H25
+
+B2 and C2 use separate direct workspaces. Deterministic C2 returned a correction via the inbox, bound two revisions through E4 and reached G without publication. Faults stop for reconciliation. Human participation and inference remain pending.
+
+[Operator protocol 25](docs/research/consolidacion/25-directo.md) and [six calibrations](docs/research/consolidacion/25-evidencia.json) cover identical straight candidates, automatic correction and three contained failures. Eight lab tests passed in addition to 24 prior experiment tests and 1,603 suite passes with one skip. The private H25-2QouFu pair is ready, unstarted. Before live use confirm separate provider credentials and explicit spending authorization, record order, then follow 25. No live model calls in this increment. ADR-004 Proposed.
+
 ## Human block closed · H23
 
 [24](docs/research/consolidacion/24-humano.md) records operator acceptance of all three first deliveries. Timing includes guided inspection. No economic conclusion. The earlier preparation entry is historical. Next, compare direct workspaces in B2 and C2.

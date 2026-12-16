@@ -1,0 +1,146 @@
+"""Opt-in H25 calibration, with no model requests. Linux and bwrap required."""
+
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+
+import pytest
+
+import direct
+from pilot import git
+
+
+def init(tmp_path, mode="C2", scenario="straight"):
+    root = tmp_path / mode
+    direct.initialize(root, mode, "deterministic", scenario, "Synthetic conversion", "fixture")
+    return root
+
+
+def read(root):
+    return json.loads((root / "run.json").read_text())
+
+
+def observe(root):
+    d = read(root)
+    repo = root / "target"
+    assert git(repo, "symbolic-ref", "HEAD") == "refs/heads/main"
+    assert git(repo, "rev-parse", "HEAD") == d["base"]
+    assert not git(repo, "status", "--porcelain")
+    assert not git(repo, "remote")
+    return d
+
+
+def test_correction(tmp_path):
+    root = init(tmp_path, scenario="correction")
+    direct.operate(root, "run")
+    d = observe(root)
+    assert d["state"] == "awaiting_human" and d["accepted"] is None and d["quality"]
+    assert d["manual_sha"] == d["manual_verdict"] == d["manual_code"] == 0
+    assert d["round"] == 2
+    with sqlite3.connect(root / "lab.db") as c:
+        rows = c.execute(
+            "SELECT revision,sha,verdict FROM exclusive_decisions ORDER BY rowid"
+        ).fetchall()
+        assert [r[2] for r in rows] == ["changes_requested", "approve"]
+        assert len({r[0] for r in rows}) == len({r[1] for r in rows}) == 2
+        assert rows[1][1] == git(root / "target", "rev-parse", "topic")
+        assert c.execute("SELECT count(*) FROM reviews").fetchone() == (0,)
+        assert c.execute("SELECT count(*) FROM exclusive_checks").fetchone() == (1,)
+        assert c.execute(
+            "SELECT count(DISTINCT actor_session_id) FROM audit_log WHERE action in ('exclusive_verdict','complete_handoff','verification_finish')"
+        ).fetchone() == (3,)
+    assert (
+        git(root / "target", "merge-tree", "--write-tree", d["base"], d["sha"])
+        == d["evidence"]["result"]["tree"]
+    )
+    with pytest.raises(ValueError, match="not eligible"):
+        direct.operate(root, "run")
+    direct.operate(root, "accept", reason="calibration only")
+    assert observe(root)["accepted"]
+    with pytest.raises(ValueError):
+        direct.operate(root, "accept", reason="repeat")
+
+
+@pytest.mark.parametrize(
+    "scenario,expected",
+    [("lost-session", "HTTP 401"), ("timeout", "TimeoutExpired"), ("repeat", "no progress")],
+)
+def test_holds(tmp_path, scenario, expected):
+    root = init(tmp_path, scenario=scenario)
+    with pytest.raises(ValueError, match="held"):
+        direct.operate(root, "run")
+    d = observe(root)
+    assert (
+        d["state"] == "held" and d["accepted"] is None and expected in d["exceptions"][0]["error"]
+    )
+    with sqlite3.connect(root / "lab.db") as c:
+        assert not c.execute("SELECT * FROM exclusive_checks").fetchall()
+    with pytest.raises(ValueError):
+        direct.operate(root, "run")
+
+
+def test_manual(tmp_path):
+    root = init(tmp_path, "B2")
+    direct.operate(root, "begin")
+    direct.operate(root, "produce")
+    direct.operate(root, "review", sha=read(root)["sha"])
+    review = read(root)["reports"][-1]
+    direct.operate(root, "decide", decision=review["verdict"], reason=review["reason"])
+    d = observe(root)
+    assert d["quality"] and d["manual_sha"] == d["manual_verdict"] == 1
+    assert not (root / "lab.db").exists()
+    (root / "target" / "unexpected").touch()
+    with pytest.raises(ValueError, match="Git drift"):
+        direct.operate(root, "accept", reason="stale")
+
+
+def test_interruption(tmp_path):
+    root = init(tmp_path, scenario="timeout")
+    with subprocess.Popen(
+        [sys.executable, str(Path(direct.__file__)), str(root), "run"]
+    ) as process:
+        try:
+            deadline = time.monotonic() + 12
+            while not (root / "dev-1").exists():
+                assert time.monotonic() < deadline and process.poll() is None
+                time.sleep(0.01)
+            with pytest.raises(ValueError, match="already running"):
+                direct.operate(root, "run")
+        finally:
+            process.kill()
+            process.wait()
+    direct.operate(root, "status")
+    d = observe(root)
+    assert d["state"] == "held" and "abandoned" in d["exceptions"][0]["error"]
+    with pytest.raises(ValueError):
+        direct.operate(root, "run")
+
+
+def test_isolation_and_live_gate(tmp_path):
+    root = init(tmp_path)
+    check = direct.worker.isolated(
+        root / "target",
+        ["-c", "import os; assert not os.path.exists('/home'); open('duration.py','w')"],
+    )
+    assert check.returncode and "Read-only" in check.stderr
+    d = read(root)
+    d["engine"] = "claude"
+    direct.save(root / "run.json", d)
+    with pytest.raises(ValueError, match="explicit live"):
+        direct.operate(root, "run")
+    assert read(root)["state"] == "ready"
+
+
+def test_observations(tmp_path):
+    root = init(tmp_path)
+    direct.operate(root, "run")
+    with pytest.raises(ValueError, match="overlapping"):
+        direct.operate(root, "metrics", reason='{"attention_s":1801}')
+    direct.operate(root, "metrics", reason='{"attention_s":0.1,"terminals":1}')
+    assert read(root)["attention_s"] == 0.1 and read(root)["coordination_cost"] is None
+    for reason in ('{"attention_s":0}', '{"accepted":1}', '{"app_switches":-1}'):
+        with pytest.raises(ValueError):
+            direct.operate(root, "metrics", reason=reason)

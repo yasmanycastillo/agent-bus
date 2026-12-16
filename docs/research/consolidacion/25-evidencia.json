@@ -1,0 +1,315 @@
+[
+  {
+    "mode": "B2",
+    "scenario": "straight",
+    "engine": "deterministic",
+    "state": "awaiting_human",
+    "base": "85b2cbd8303140803040bfc76a40af4703c960bb",
+    "sha": "6ae8fab12a704f4adbf6677c29cb8d5688cbe638",
+    "round": 1,
+    "commands": 5,
+    "quality": true,
+    "accepted": null,
+    "manual_code": 0,
+    "manual_sha": 1,
+    "manual_verdict": 1,
+    "elapsed_s": 1.1452248096466064,
+    "client_s": 0.054975032806396484,
+    "cpu_s": 0.94,
+    "peak_parent_kib": 535388,
+    "bytes": 33409,
+    "unproductive": 0,
+    "errors": [],
+    "history": [
+      {
+        "actor": "dev",
+        "sha": "6ae8fab12a704f4adbf6677c29cb8d5688cbe638",
+        "visible": true,
+        "digest": "9a470cf1977ca42dd255bf7ab19bed144d0afdcba038fb83f1fc0006e719f029",
+        "wall_s": 0.5302627086639404
+      },
+      {
+        "actor": "bob",
+        "sha": "6ae8fab12a704f4adbf6677c29cb8d5688cbe638",
+        "visible": true,
+        "verdict": "approve",
+        "digest": "9a470cf1977ca42dd255bf7ab19bed144d0afdcba038fb83f1fc0006e719f029",
+        "wall_s": 0.5020284652709961
+      }
+    ],
+    "main_unchanged": true
+  },
+  {
+    "mode": "C2",
+    "scenario": "straight",
+    "engine": "deterministic",
+    "state": "awaiting_human",
+    "base": "85b2cbd8303140803040bfc76a40af4703c960bb",
+    "sha": "6ae8fab12a704f4adbf6677c29cb8d5688cbe638",
+    "round": 1,
+    "commands": 2,
+    "quality": true,
+    "accepted": null,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "elapsed_s": 2.0609586238861084,
+    "client_s": 0.054930686950683594,
+    "cpu_s": 1.27,
+    "peak_parent_kib": 535388,
+    "bytes": 410257,
+    "unproductive": 0,
+    "errors": [],
+    "history": [
+      {
+        "actor": "dev",
+        "sha": "6ae8fab12a704f4adbf6677c29cb8d5688cbe638",
+        "visible": true,
+        "digest": "9a470cf1977ca42dd255bf7ab19bed144d0afdcba038fb83f1fc0006e719f029",
+        "wall_s": 0.5916974544525146
+      },
+      {
+        "actor": "bob",
+        "sha": "6ae8fab12a704f4adbf6677c29cb8d5688cbe638",
+        "visible": true,
+        "verdict": "approve",
+        "digest": "9a470cf1977ca42dd255bf7ab19bed144d0afdcba038fb83f1fc0006e719f029",
+        "wall_s": 0.6285402774810791
+      }
+    ],
+    "main_unchanged": true,
+    "decisions": [
+      [
+        "handoff-363be5086550",
+        "6ae8fab12a704f4adbf6677c29cb8d5688cbe638",
+        "approve"
+      ]
+    ],
+    "checks": 1,
+    "sessions": 3,
+    "G": [
+      "passed",
+      "71de113e8389bdd4fe080879014cc6f36b612ee2",
+      false,
+      null
+    ]
+  },
+  {
+    "mode": "C2",
+    "scenario": "correction",
+    "engine": "deterministic",
+    "state": "awaiting_human",
+    "base": "85b2cbd8303140803040bfc76a40af4703c960bb",
+    "sha": "c6e425a8a51282f9f4ab5e57f6566c73f725c1be",
+    "round": 2,
+    "commands": 2,
+    "quality": true,
+    "accepted": null,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "elapsed_s": 3.1678128242492676,
+    "client_s": 0.10608482360839844,
+    "cpu_s": 2.07,
+    "peak_parent_kib": 535388,
+    "bytes": 412722,
+    "unproductive": 0,
+    "errors": [],
+    "history": [
+      {
+        "actor": "dev",
+        "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "visible": true,
+        "digest": "ad3916c24ba99fa65d634a6fce4e7e7fe2e2f91f786f30f251fcb91bd8a46707",
+        "wall_s": 0.5917689800262451
+      },
+      {
+        "actor": "bob",
+        "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "visible": true,
+        "verdict": "changes_requested",
+        "digest": "ad3916c24ba99fa65d634a6fce4e7e7fe2e2f91f786f30f251fcb91bd8a46707",
+        "wall_s": 0.6055843830108643
+      },
+      {
+        "actor": "dev",
+        "sha": "c6e425a8a51282f9f4ab5e57f6566c73f725c1be",
+        "visible": true,
+        "digest": "9a470cf1977ca42dd255bf7ab19bed144d0afdcba038fb83f1fc0006e719f029",
+        "wall_s": 0.5552527904510498
+      },
+      {
+        "actor": "bob",
+        "sha": "c6e425a8a51282f9f4ab5e57f6566c73f725c1be",
+        "visible": true,
+        "verdict": "approve",
+        "digest": "9a470cf1977ca42dd255bf7ab19bed144d0afdcba038fb83f1fc0006e719f029",
+        "wall_s": 0.6036756038665771
+      }
+    ],
+    "main_unchanged": true,
+    "decisions": [
+      [
+        "handoff-4c5ac068bcd7",
+        "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "changes_requested"
+      ],
+      [
+        "handoff-e696577e0d53",
+        "c6e425a8a51282f9f4ab5e57f6566c73f725c1be",
+        "approve"
+      ]
+    ],
+    "checks": 1,
+    "sessions": 3,
+    "G": [
+      "passed",
+      "71de113e8389bdd4fe080879014cc6f36b612ee2",
+      false,
+      null
+    ]
+  },
+  {
+    "mode": "C2",
+    "scenario": "lost-session",
+    "engine": "deterministic",
+    "state": "held",
+    "base": "85b2cbd8303140803040bfc76a40af4703c960bb",
+    "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+    "round": 1,
+    "commands": 2,
+    "quality": null,
+    "accepted": null,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "elapsed_s": null,
+    "client_s": null,
+    "cpu_s": 1.04,
+    "peak_parent_kib": 535388,
+    "bytes": 409283,
+    "unproductive": 0,
+    "errors": [
+      {
+        "reason": "HTTP 401",
+        "detection_upper_s": 0.6108086109161377
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "visible": true,
+        "digest": "ad3916c24ba99fa65d634a6fce4e7e7fe2e2f91f786f30f251fcb91bd8a46707",
+        "wall_s": 0.5785391330718994
+      },
+      {
+        "actor": "bob",
+        "stop": "HTTP 401",
+        "wall_s": 0.4305613040924072
+      }
+    ],
+    "main_unchanged": true,
+    "decisions": [],
+    "checks": 0,
+    "sessions": 1
+  },
+  {
+    "mode": "C2",
+    "scenario": "timeout",
+    "engine": "deterministic",
+    "state": "held",
+    "base": "85b2cbd8303140803040bfc76a40af4703c960bb",
+    "sha": "85b2cbd8303140803040bfc76a40af4703c960bb",
+    "round": 1,
+    "commands": 2,
+    "quality": null,
+    "accepted": null,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "elapsed_s": null,
+    "client_s": null,
+    "cpu_s": 0.64,
+    "peak_parent_kib": 535388,
+    "bytes": 407908,
+    "unproductive": 0,
+    "errors": [
+      {
+        "reason": "TimeoutExpired: inspect private workspace",
+        "detection_upper_s": 1.6989846229553223
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "stop": "TimeoutExpired: inspect private workspace",
+        "wall_s": 1.5012414455413818
+      }
+    ],
+    "main_unchanged": true,
+    "decisions": [],
+    "checks": 0,
+    "sessions": 0
+  },
+  {
+    "mode": "C2",
+    "scenario": "repeat",
+    "engine": "deterministic",
+    "state": "held",
+    "base": "85b2cbd8303140803040bfc76a40af4703c960bb",
+    "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+    "round": 2,
+    "commands": 2,
+    "quality": null,
+    "accepted": null,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "elapsed_s": null,
+    "client_s": null,
+    "cpu_s": 1.54,
+    "peak_parent_kib": 535388,
+    "bytes": 410589,
+    "unproductive": 1,
+    "errors": [
+      {
+        "reason": "no progress",
+        "detection_upper_s": 0.6757340431213379
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "visible": true,
+        "digest": "ad3916c24ba99fa65d634a6fce4e7e7fe2e2f91f786f30f251fcb91bd8a46707",
+        "wall_s": 0.5931789875030518
+      },
+      {
+        "actor": "bob",
+        "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "visible": true,
+        "verdict": "changes_requested",
+        "digest": "ad3916c24ba99fa65d634a6fce4e7e7fe2e2f91f786f30f251fcb91bd8a46707",
+        "wall_s": 0.6097118854522705
+      },
+      {
+        "actor": "dev",
+        "sha": "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "stop": "no progress",
+        "wall_s": 0.5337505340576172
+      }
+    ],
+    "main_unchanged": true,
+    "decisions": [
+      [
+        "handoff-cf7675f11b34",
+        "790adeb55e9674a39495c1c9c4a455db4a627a9b",
+        "changes_requested"
+      ]
+    ],
+    "checks": 0,
+    "sessions": 2
+  }
+]
