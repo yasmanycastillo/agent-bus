@@ -53,3 +53,7 @@ PY
 Esperar «observando». Tras autorización específica, A despacha una vez y termina al recibir el comprobante. Conservar dicho comprobante y el vínculo de A con el lanzador. El descriptor evita confundir una reutilización posterior del PID. La hora de observación es una cota superior de la salida. Un PID equivocado, reloj discontinuo, evidencia incompleta o cierre tardío impiden concluir.
 
 Sin consultas intermedias, registrar por separado si el operador vio el aviso. Luego B, sin conversación previa y en la misma copia, ejecuta `agent-bus ticket`, `agent-bus ticket cambios` y `agent-bus ticket detalle`. Contrastar el expediente con el registro externo. Exigir despacho durante la observación, supervisor en sesión separada, inicio de revisión y fin de verificación posteriores a la salida observada, sin duplicados ni reintentos humanos. Comparar tiempos UTC en las mismas unidades. Registrar consumo y tiempo de recuperación, estado del destino y decisión pendiente. Separar solicitud de aviso y recepción visible. Si se pierde el supervisor, conservar el bloqueo y no repetir inferencia. La recuperación del expediente no demuestra reanudación de una llamada interrumpida. Solo el operador acepta.
+
+## Control posterior
+
+Se eligió el caso propuesto y se reprodujo la imputación incorrecta con XLSX. Se añadió un perfil local de verificación para esta base. Véanse [la línea base, los controles y las limitaciones](odoo-inventario.md). La prueba de desaparición sigue sin ejecutar.
