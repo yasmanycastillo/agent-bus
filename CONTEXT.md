@@ -2,7 +2,11 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## H25 preflight · awaiting authorization
+## H25 · Max authorization
+
+The operator reports one Max account with usage credits enabled. [Card 26](docs/research/consolidacion/26-h25.md) now includes dedicated local zsh authorization for two role tokens on the same account. This is shared billing, not independent principals. The failed pre-launch command did not start C2. The dedicated terminal returned ready after both distinct OAuth values passed local CLI checks. Keep that terminal open and do not reissue tokens automatically. Authorization alone does not establish model access or billable usage. C2 first, B2 second.
+
+## H25 preflight · historical
 
 [Operator card 26](docs/research/consolidacion/26-h25.md) supersedes the launch instructions only. C2 first by draw, B2 second. Same clean base and four mount probes checked. The model ID is documented, but separate H25 credentials, per-account access and billing remain unverified. No inference or measured run started. Keep both directories unchanged until final authorization. Timing distinguishes setup, attention, monitoring, blocked time, autonomous intervals, useful time and decision. ADR-004 Proposed.
 
