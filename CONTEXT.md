@@ -2,7 +2,11 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## H28 · awaiting human decisions
+## H28 · closed and accepted
+
+[Closure 30](docs/research/consolidacion/30-cierre-h28.md) supersedes the earlier H28 status. The operator accepted both live results. B2 and C2 are closed, C2 verification was current at acceptance and neither destination changed. The verified private archive is H28-zjJlYm/closed-JI0ubs/pair.tgz. Preserve both snapshots. No retries. H28 demonstrated automatic transport in C2. Human time saved, marginal costs and live correction remain open. H31 is a proposal only, pending review and budget authorization. ADR-004 remains Proposed.
+
+## H28 · historical pre-decision checkpoint
 
 [Results 29](docs/research/consolidacion/29-h28.md) supersede the preparation entry. Both live arms reached 129/129 on their first deliveries. C2 reached G without publication. A verified private snapshot precedes operator decisions and activity observations. The operator clarified that both manual transfers (SHA and verdict) occurred in B2 only. C2 ran to evaluation without manual transfers, consistent with the log. Attention savings remain unmeasured. Do not rerun either arm.
 
