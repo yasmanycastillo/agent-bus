@@ -30,6 +30,7 @@ from agent_bus.reputation.database import Database
 
 import direct_worker as worker
 import h28
+import h31_case
 from pilot import coordinate, git, save
 
 Data = dict[str, Any]
@@ -78,9 +79,14 @@ def initialize(
     extra: list[str] | None = None,
     protocol: str = "H25",
 ) -> None:
-    require(engine != "claude" or scenario == "straight", "No injected faults in measured runs")
+    pair = {"H31-1": 1, "H31-2": 2}.get(protocol)
+    controlled = pair == 1 and mode == "C2" and scenario == "correction"
+    require(
+        engine != "claude" or scenario == "straight" or controlled,
+        "No injected faults in measured runs",
+    )
     require(brief.strip() and len(brief) < 1600, "Invalid objective")
-    require(protocol in ("H25", "H28"), "unknown protocol")
+    require(pair or protocol in ("H25", "H28"), "unknown protocol")
     extended = protocol == "H28"
     require(not extended or scenario in ("straight", "correction"), "unsupported H28 scenario")
     contract = (h28.CONTRACT if extended else CONTRACT) + (extra or [])
@@ -88,12 +94,17 @@ def initialize(
     repo = root / "target"
     repo.mkdir()
     git(repo, "init", "-qb", "main")
-    (repo / "duration.py").write_text(
-        h28.START if extended else "def millis(text):\n    raise NotImplementedError\n"
-    )
-    (repo / "test_duration.py").write_text(h28.VISIBLE if extended else ORIGINAL)
+    if pair:
+        brief, contract = h31_case.BRIEF, h31_case.contract(pair)
+        (repo / "reconcile.py").write_text(h31_case.START)
+        (repo / "test_reconcile.py").write_text(h31_case.VISIBLE)
+    else:
+        (repo / "duration.py").write_text(
+            h28.START if extended else "def millis(text):\n    raise NotImplementedError\n"
+        )
+        (repo / "test_duration.py").write_text(h28.VISIBLE if extended else ORIGINAL)
     git(repo, "add", ".")
-    git(repo, "commit", "-qm", protocol + " duration")
+    git(repo, "commit", "-qm", protocol + (" reconciliation" if pair else " duration"))
     git(repo, "worktree", "add", "-qb", "topic", str(root / "dev"))
     base = git(repo, "rev-parse", "HEAD")
     d = dict(
@@ -111,7 +122,7 @@ def initialize(
         state="ready",
         accepted=None,
         round=0,
-        remaining=80000 if extended else 20000,
+        remaining=80000 if extended or pair else 20000,
         limit_s=1800,
         rounds=2,
         reports=[],
@@ -137,6 +148,8 @@ def initialize(
         clarifications=None,
         routine_interventions=None,
     )
+    if pair:
+        d.update(pair=pair, rules=h31_case.fingerprint(pair), controlled=controlled)
     save(root / "run.json", d)
 
 
@@ -222,6 +235,18 @@ def subprocess_role(payload: Data) -> Data:
 
 
 async def turn(root: Path, d: Data, role: str, url: str, sessions: dict[str, str]) -> None:
+    if "pair" in d:
+        free = d["remaining"]
+        need = 41000 if role == "dev" else 17000
+        d["forecast"] = dict(
+            next_role=role,
+            minimum=need,
+            second_round_at_risk=d["round"] == 1 and role == "bob" and free < 56000,
+        )
+        require(
+            free >= need,
+            f"presupuesto preventivo: {role} requiere {need} incluyendo reserva, saldo {free}",
+        )
     left = int(d["started"] + d["limit_s"] - time.time())
     require(left > 10 and d["remaining"] > 0, "budget exhausted")
     if role == "dev":
@@ -231,6 +256,7 @@ async def turn(root: Path, d: Data, role: str, url: str, sessions: dict[str, str
         k: d[k]
         for k in (
             "protocol",
+            "pair",
             "role",
             "mode",
             "engine",
@@ -259,6 +285,8 @@ async def turn(root: Path, d: Data, role: str, url: str, sessions: dict[str, str
         token=sessions.get(role, ""),
         feedback=d.get("feedback", ""),
     )
+    if d.get("controlled") and role == "dev" and d["round"] == 1:
+        data["engine"] = "deterministic"
     if d["scenario"] == "timeout":
         data["timeout"] = 1
     d.update(phase=role, phase_at=time.time())
@@ -295,9 +323,8 @@ async def verify(root: Path, d: Data, url: str, sessions: dict[str, str]) -> Non
     save(root / "run.json", d)
     repo = root / "target"
     stable(root, d)
-    require(
-        git(repo, "diff", "--name-only", d["base"], d["sha"]) == "duration.py", "scope mismatch"
-    )
+    filename = "reconcile.py" if "pair" in d else "duration.py"
+    require(git(repo, "diff", "--name-only", d["base"], d["sha"]) == filename, "scope mismatch")
     tree = git(repo, "rev-parse", d["sha"] + "^{tree}")
     if d["mode"] == "C2":
         verdict = d["reports"][-1]
@@ -340,10 +367,12 @@ async def verify(root: Path, d: Data, url: str, sessions: dict[str, str]) -> Non
             )
     review = root / f"bob-{d['round']}"
     require(
-        hashlib.sha256((review / "duration.py").read_bytes()).hexdigest() == d["seen"][-1],
+        hashlib.sha256((review / filename).read_bytes()).hexdigest() == d["seen"][-1],
         "review snapshot changed",
     )
     program, expected = (h28.RESERVED, "129/129") if d["protocol"] == "H28" else (RESERVED, "8/8")
+    if "pair" in d:
+        program, expected = h31_case.reserved(d["pair"]), "37/37"
     result = await asyncio.to_thread(worker.isolated, review, ["-c", program])
     d.update(
         tree=tree,
@@ -519,6 +548,7 @@ def operate(
     decision: str = "",
     reason: str = "",
     live: bool = False,
+    managed: bool = False,
 ) -> None:
     path = root / "run.json"
     start_cpu = sum(os.times()[:4])
@@ -540,7 +570,15 @@ def operate(
             show(json.loads(path.read_text()) | {"state": "running"})
             return
         d = json.loads(path.read_text())
-        require(d["protocol"] in ("H25", "H28"), "wrong experiment")
+        if managed:
+            require(
+                d["protocol"] == f"H31-{d['pair']}"
+                and d["rules"] == h31_case.fingerprint(d["pair"])
+                and d["contract"] == h31_case.contract(d["pair"]),
+                "frozen rules changed",
+            )
+        else:
+            require(d["protocol"] in ("H25", "H28"), "wrong experiment")
         if d.get("pending"):
             if d["engine"] == "claude":
                 d["remaining"] = None
@@ -575,6 +613,13 @@ def operate(
             )
             if action == "accept":
                 stable(root, d)
+                if managed:
+                    require(
+                        d.get("independent") == "37/37"
+                        and d["reports"][-1].get("verdict") == "approve"
+                        and d["reports"][-1]["sha"] == d["sha"],
+                        "missing decision evidence",
+                    )
                 require(
                     d["quality"]
                     and git(root / "target", "rev-parse", d["sha"] + "^{tree}") == d["tree"],
