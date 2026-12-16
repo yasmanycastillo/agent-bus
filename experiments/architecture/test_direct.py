@@ -144,3 +144,63 @@ def test_observations(tmp_path):
     for reason in ('{"attention_s":0}', '{"accepted":1}', '{"app_switches":-1}'):
         with pytest.raises(ValueError):
             direct.operate(root, "metrics", reason=reason)
+
+
+def test_human_timing():
+    d = {"elapsed_s": 100}
+    direct.record_observations(
+        d,
+        dict(
+            setup_s=30,
+            monitoring_s=5,
+            blocked_s=15,
+            continuous_s=[20, 30],
+            usable_autonomy_s=25,
+            exceptional_interventions=1,
+        ),
+    )
+    assert "operational_autonomy_pct" not in d
+    direct.record_observations(d, dict(attention_s=20, decision_s=10))
+    assert d["potential_s"] == d["operational_autonomy_pct"] == 80
+    for invalid in (
+        dict(continuous_s=[101]),
+        dict(blocked_s=80, usable_autonomy_s=30),
+        dict(attention_s=1, monitoring_s=2),
+        dict(continuous_s=[False]),
+    ):
+        with pytest.raises(ValueError):
+            direct.record_observations({"elapsed_s": 100}, invalid)
+
+
+def test_manual_stop(tmp_path):
+    root = init(tmp_path, "B2")
+    direct.operate(root, "begin")
+    direct.operate(root, "abort", reason="operator unavailable")
+    direct.operate(root, "metrics", reason='{"exceptional_interventions":1}')
+    assert observe(root)["state"] == "held"
+    with pytest.raises(ValueError):
+        direct.operate(root, "produce")
+
+
+def test_client_error_usage(monkeypatch, tmp_path):
+    worker = direct.worker
+    monkeypatch.setenv("ROLE_OAUTH", "fixture")
+    monkeypatch.setenv("H25_CLI", "/usr/bin/false")
+    result = {
+        "is_error": True,
+        "usage": dict(
+            input_tokens=1,
+            output_tokens=2,
+            cache_read_input_tokens=3,
+            cache_creation_input_tokens=4,
+        ),
+    }
+    monkeypatch.setattr(
+        worker.subprocess,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess([], 1, json.dumps(result)),
+    )
+    _, usage = worker.participant(
+        dict(engine="claude", role="dev", model="fixture", timeout=1), tmp_path, ""
+    )
+    assert usage["failed"] and usage["tokens"] == 10

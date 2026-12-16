@@ -415,11 +415,81 @@ def show(d: Data) -> None:
                     "attention_s",
                     "usable_autonomy_s",
                     "coordination_s",
+                    "setup_s",
+                    "monitoring_s",
+                    "blocked_s",
+                    "continuous_s",
+                    "potential_s",
+                    "operational_autonomy_pct",
+                    "decision_s",
+                    "routine_interventions",
+                    "exceptional_interventions",
                 )
             },
             indent=2,
         )
     )
+
+
+def record_observations(d: Data, observed: Data) -> None:
+    durations = {
+        "attention_s",
+        "usable_autonomy_s",
+        "coordination_s",
+        "detection_s",
+        "monitoring_s",
+        "blocked_s",
+        "setup_s",
+        "decision_s",
+    }
+    counts = {
+        "terminals",
+        "app_switches",
+        "clarifications",
+        "routine_interventions",
+        "exceptional_interventions",
+        "recovery_tokens",
+    }
+    costs = {"coordination_cost", "marginal_cost", "imputed_cost"}
+    for key, val in observed.items():
+        require(
+            key in durations | counts | costs | {"continuous_s"} and d.get(key) is None,
+            "unknown or previously recorded field",
+        )
+        if key == "continuous_s":
+            require(
+                isinstance(val, list)
+                and all(type(v) in (int, float) and math.isfinite(v) and v > 0 for v in val),
+                "invalid autonomous periods",
+            )
+        else:
+            require(
+                type(val) in (int, float)
+                and math.isfinite(val)
+                and val >= 0
+                and (key not in counts or type(val) is int),
+                "invalid observation",
+            )
+    d.update(observed)
+    total = d.get("elapsed_s")
+    attention = d.get("attention_s")
+    if attention is not None:
+        for key in ("coordination_s", "monitoring_s"):
+            require((d.get(key) or 0) <= attention, "activity exceeds attention")
+    if total is None or total <= 0:
+        return
+    available = total - (attention or 0)
+    periods = d.get("continuous_s")
+    usable = d.get("usable_autonomy_s") or 0
+    blocked = d.get("blocked_s") or 0
+    require(usable <= available and blocked + usable <= total, "overlapping durations")
+    if periods is not None:
+        require(
+            usable <= sum(periods) <= min(available, total - blocked),
+            "inconsistent autonomous periods",
+        )
+    if attention is not None:
+        d.update(potential_s=available, operational_autonomy_pct=100 * available / total)
 
 
 def operate(
@@ -471,37 +541,14 @@ def operate(
             require(d["state"] in ("held", "closed", "awaiting_human"), "not finished")
             observed = json.loads(reason)
             require(isinstance(observed, dict) and observed, "expected observations")
-            durations = {"attention_s", "usable_autonomy_s", "coordination_s", "detection_s"}
-            counts = {
-                "terminals",
-                "app_switches",
-                "clarifications",
-                "routine_interventions",
-                "recovery_tokens",
-            }
-            costs = {"coordination_cost", "marginal_cost", "imputed_cost"}
-            for key, val in observed.items():
-                require(
-                    key in durations | counts | costs and d[key] is None,
-                    "unknown or previously recorded field",
-                )
-                require(
-                    type(val) in (int, float)
-                    and math.isfinite(val)
-                    and val >= 0
-                    and (key not in counts or type(val) is int),
-                    "invalid observation",
-                )
-            d.update(observed)
-            if d.get("elapsed_s") is not None:
-                require(
-                    (d["attention_s"] or 0) + (d["usable_autonomy_s"] or 0) <= d["elapsed_s"],
-                    "overlapping durations",
-                )
-            if d["attention_s"] is not None:
-                require(
-                    (d["coordination_s"] or 0) <= d["attention_s"], "coordination exceeds attention"
-                )
+            record_observations(d, observed)
+        elif action == "abort":
+            require(
+                d["state"] in ("assigned", "submitted", "reviewed") and reason.strip(),
+                "not between manual steps or no reason",
+            )
+            d.update(state="held", phase="operator stop")
+            d["exceptions"].append(dict(error="operator stop", reason=reason, detected=time.time()))
         elif action in ("accept", "decline"):
             require(
                 d["state"] == "awaiting_human" and reason.strip(),
@@ -558,6 +605,8 @@ def operate(
                     )
                 )
             d["pending"] = None
+        if d["state"] == "held" and action != "metrics":
+            d["elapsed_s"] = d["exceptions"][-1]["detected"] - d["started"]
         d["commands"] += 1
         d["cpu_s"] = round(d.get("cpu_s", 0) + sum(os.times()[:4]) - start_cpu, 4)
         d["peak_parent_kib"] = max(
@@ -568,7 +617,10 @@ def operate(
         )
         save(path, d)
         show(d)
-        require(d["state"] != "held", "held; preserve files and inspect status")
+        require(
+            action in ("abort", "metrics") or d["state"] != "held",
+            "held; preserve files and inspect status",
+        )
 
 
 if __name__ == "__main__":
@@ -576,7 +628,7 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument(
         "action",
-        choices="init run begin produce review decide status note metrics accept decline".split(),
+        choices="init run begin produce review decide status note metrics abort accept decline".split(),
     )
     parser.add_argument("--mode", choices=["B2", "C2"], default="C2")
     parser.add_argument("--engine", choices=["deterministic", "claude"], default="deterministic")

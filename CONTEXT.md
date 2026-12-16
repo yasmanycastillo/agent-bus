@@ -2,6 +2,10 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## H25 preflight · awaiting authorization
+
+[Operator card 26](docs/research/consolidacion/26-h25.md) supersedes the launch instructions only. C2 first by draw, B2 second. Same clean base and four mount probes checked. The model ID is documented, but separate H25 credentials, per-account access and billing remain unverified. No inference or measured run started. Keep both directories unchanged until final authorization. Timing distinguishes setup, attention, monitoring, blocked time, autonomous intervals, useful time and decision. ADR-004 Proposed.
+
 ## Direct calibration · H25
 
 B2 and C2 use separate direct workspaces. Deterministic C2 returned a correction via the inbox, bound two revisions through E4 and reached G without publication. Faults stop for reconciliation. Human participation and inference remain pending.

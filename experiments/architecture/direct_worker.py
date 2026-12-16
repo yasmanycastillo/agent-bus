@@ -111,7 +111,7 @@ def participant(data: Data, root: Path, prompt: str) -> tuple[Data, Data]:
     p = subprocess.run(
         args, input=prompt, env=env, capture_output=True, text=True, timeout=data["timeout"]
     )
-    if p.returncode:
+    if p.returncode and not online:
         raise RuntimeError("participant process failed")
     reply = json.loads(p.stdout)
     usage: Data = dict(
@@ -138,8 +138,9 @@ def participant(data: Data, root: Path, prompt: str) -> tuple[Data, Data]:
             turns=reply.get("num_turns"),
             reported_usd=reply.get("total_cost_usd"),
         )
-        if reply.get("is_error") or not usage["model_ids"]:
-            raise ValueError("unknown inference outcome")
+        if p.returncode or reply.get("is_error") or not usage["model_ids"]:
+            usage["failed"] = True
+            return {}, usage
         if not producer:
             try:
                 reply = json.loads(reply["result"])
@@ -252,6 +253,8 @@ def work(d: Data) -> Data:
         )
         reply, usage = participant(d, root, objective + "\n" + instruction)
         out: Data = dict(usage=usage, sha=d["sha"], revision=d.get("revision"))
+        if usage.get("failed"):
+            return dict(out, stop="client failed or missing model identity")
         if d["engine"] == "claude" and usage["model_ids"] != [d["model"]]:
             return dict(out, stop="unexpected model")
         if usage["tokens"] > d["remaining"]:
