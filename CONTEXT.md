@@ -2,7 +2,11 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## H28 · second direct pair
+## H28 · awaiting human decisions
+
+[Results 29](docs/research/consolidacion/29-h28.md) supersede the preparation entry. Both live arms reached 129/129 on their first deliveries. C2 reached G without publication. A verified private snapshot precedes operator decisions and activity observations. Do not rerun either arm.
+
+## H28 · preparation
 
 [Operator card 28](docs/research/consolidacion/28-h28.md). New synthetic availability task, B2 first then C2, two clean folders under H28-zjJlYm. Both deterministic rehearsals corrected a defect and reached human decision with 129/129 independent checks. Live exercise pending. Nominal 80,000 tokens per arm proposed for operator approval. Preserve H25 and use the existing Max shell. No publication or automatic acceptance. ADR-004 Proposed.
 
