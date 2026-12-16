@@ -32,3 +32,7 @@ agent-bus resolver --inventario18 --plan 'Bloquea una fila cuando el código ún
 El adaptador limita la edición al asistente y permite añadir pruebas al final del archivo original de coincidencias. Usa la misma verificación Odoo para la vista previa del revisor y la recomposición Git. En la verificación final, si cambian las pruebas, se vuelve a ejecutar con las originales. Cada ejecución usa un clúster efímero con límite de 240 s. La primera ejecución contra la base defectuosa comprobó el rechazo. Queda validar una entrega corregida, su revisión y el control de aceptación.
 
 Antes de despachar se necesita autorización específica de envío a Anthropic de esos dos archivos, encargo, diff y resultados. Propuesta de Claude como productor y revisor, misma cuenta en sesiones separadas, 120.000 tokens nominales y 30 minutos. Una llamada puede exceder el saldo. Aplicar el [protocolo de salida del coordinador](preparacion-odoo.md) con un cliente dedicado, observación externa y recuperación desde otro cliente. La terminal del lanzador no acredita la desaparición del coordinador. Sin publicación.
+
+## Ejecución posterior autorizada
+
+[Salida del cliente, resultados y contraejemplo](odoo-salida.md). La entrega queda pendiente de decisión humana.
