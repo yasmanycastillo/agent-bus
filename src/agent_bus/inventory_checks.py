@@ -42,6 +42,7 @@ def run(env: Any) -> None:
         ("Pieza%_A", "Pieza%_A"),
         ("Pieza doble", "Pieza  doble"),
         ("Pieza doble", "Piezadoble"),
+        ("Pieza especial", "  Pieza\u00a0especial  "),
     ]
     for i, (stored, given) in enumerate(pairs):
         prefix = f"Control {i} "
@@ -66,6 +67,13 @@ def run(env: Any) -> None:
         for code in (None, "ABSENT", "SHARED"):
             pid, issue = lookup(wizard, code, text)
             expect(not pid and issue, f"collision-{code}")
+    for i, (a, b) in enumerate((("D’Art", "D'Art"), ("X Y", "XY"), ("XY", "X Y"), ("Z", "Z"))):
+        code = f"PAIR-{i}"
+        x, y = (product(code, f"Par {i} {suffix}") for suffix in (a, b))
+        for label in (x.name, y.name):
+            assert matches(wizard, label) == {x.id, y.id}
+            pid, issue = lookup(wizard, code, label)
+            expect(not pid and issue, f"ambiguous-{i}")
     first = product("DUAL", "Dual primero")
     product("DUAL", "Dual segundo")
     expect(lookup(wizard, "DUAL", "Dual  primero")[0] == first.id, "shared-code")
@@ -99,8 +107,14 @@ def run(env: Any) -> None:
 
     loc = env["stock.warehouse"].search([("company_id", "=", env.company.id)], limit=1).lot_stock_id
     inventory = env["stock.inventory"]
-    for mode in ("single", "multiple"):
-        retired = product("OLD-" + mode, "Reactivado " + mode)
+    for mode, extra in (
+        ("single", False),
+        ("multiple", False),
+        ("single", True),
+        ("multiple", True),
+    ):
+        case = mode + ("-extra" if extra else "")
+        retired = product("OLD-" + case, "Reactivado " + case)
         retired.active = False
         inv = inventory.create(dict(name="Prueba " + mode, location_id=loc.id, filter="partial"))
         stream = io.BytesIO()
@@ -115,6 +129,12 @@ def run(env: Any) -> None:
                 (retired.default_code, retired.name, 5),
                 (anchor.default_code, retired.name, 9),
             ]
+            if extra:
+                rows += [
+                    ("SHARED", left.name, 11),
+                    ("SHARED", right.name, 13),
+                    (first.default_code, first.name, 4),
+                ]
             for number, (code, name, qty) in enumerate(rows, 1):
                 sheet.write_row(number, 0, [loc.complete_name, code, name, "", 0, 0, qty])
         wiz = wizard.create(
@@ -126,15 +146,19 @@ def run(env: Any) -> None:
                 file=base64.b64encode(stream.getvalue()),
             )
         )
+        tracked = left | right | first | anchor | retired
+        before = [(p.id, p.qty_available) for p in tracked]
         action = wiz.action_import()
+        tracked.invalidate_recordset(["qty_available"])
+        expect(before == [(p.id, p.qty_available) for p in tracked], "stock-" + mode)
         dest = inv if mode == "single" else inventory.search([("id", ">", inv.id)])
         lines = sorted((line.product_id.id, line.product_qty) for line in dest.line_ids)
         expect(
             action.get("type") == "ir.actions.act_window_close"
             and len(dest) == 1
             and retired.active
-            and lines == sorted([(first.id, 3), (retired.id, 5)]),
-            "mixed-" + mode,
+            and lines == sorted([(first.id, 7 if extra else 3), (retired.id, 5)]),
+            "mixed-" + case,
         )
         message = str(inv.message_ids[:1].body).lower()
         expect(
