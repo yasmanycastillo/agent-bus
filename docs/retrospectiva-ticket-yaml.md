@@ -1,6 +1,6 @@
 # Primer ticket real · autonomía, devolución y verificación
 
-El operador confirma que no intervino entre el inicio y la recepción del resultado de la primera entrega. Aceptó el enfoque funcional y solicitó corregir E402. La segunda entrega queda **pendiente de decisión**. La publicación es independiente de la aceptación local.
+El operador confirma que no intervino entre el inicio y la recepción del resultado de la primera entrega. Aceptó el enfoque funcional y solicitó corregir E402. El operador aceptó definitivamente la segunda entrega. La publicación es independiente de la aceptación local.
 
 ## Qué hizo cada parte
 
@@ -63,4 +63,15 @@ Del presupuesto nominal de 120.000 quedan 68.126 tokens aritméticos, sin permis
 
 ## Siguiente caso Odoo
 
-Ya se puede seleccionar una copia Git externa con --project. Falta elegir con el operador módulo, versión, restricciones y escenario reproducible. El selector actual usa nombres e identificadores Python y pruebas relacionadas. Para investigar sin conocer el archivo hay que recorrer manifiestos, dependencias, modelos heredados, vistas y pruebas antes de acotar los archivos compartidos. Se necesita un entorno compatible con la versión elegida, dependencias y rutas de addons, PostgreSQL y base desechables con datos ficticios y pruebas funcionales del ORM. El perfil actual solo ejecuta pytest aislado. El verificador deberá conservar los resultados de instalación, actualización y pruebas originales y nuevas en el mismo expediente y mantener la decisión local sin publicar. No se eligió repositorio ni se inició Odoo.
+Ya se puede seleccionar una copia Git externa con --project. Falta elegir con el operador módulo, versión, restricciones y escenario reproducible. El selector actual usa nombres e identificadores Python y pruebas relacionadas. Para investigar sin conocer el archivo hay que recorrer manifiestos, dependencias, modelos heredados, vistas y pruebas antes de acotar los archivos compartidos. Se necesita un entorno compatible con la versión elegida, dependencias y rutas de addons, PostgreSQL y base desechables con datos ficticios y pruebas funcionales del ORM. El perfil actual solo ejecuta pytest aislado. El verificador deberá conservar los resultados de instalación, actualización y pruebas originales y nuevas en el mismo expediente y mantener la decisión local sin publicar. En el momento de esta retrospectiva aún no se había elegido repositorio ni iniciado Odoo. Véase el [control posterior](preparacion-odoo.md).
+
+## Cierre local · 15 de diciembre de 2026, 23:33:43 de Santo Domingo
+
+Por decisión expresa del operador, `ticket aceptar` revalidó la entrega `da939941ac83d7adeac8bfb31995d13fa1b349a5` y registró su aceptación. Otra consulta devolvió «aceptado · Cerrado». Se preservan ambas entregas. El destino sigue en `6038b77`. Sin integración, publicación ni nuevas llamadas a los participantes.
+
+Huellas SHA-256 del expediente privado al cerrar, para cotejo local.
+
+| Artefacto | SHA-256 |
+|---|---|
+| ticket.json | `33b70395890b7131fec9adba4f163c7e5e260dec4f83ff8d5fb72996259e705e` |
+| entrega-2.patch | `8ba845c49d5f473e3fea4588ab6effbdf0a17925b7f14f9a39f7bc74db8a86f9` |

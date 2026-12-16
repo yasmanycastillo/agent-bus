@@ -2,13 +2,13 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## Current priority · Corrected real ticket pending final human acceptance
+## Current priority · First ticket accepted locally · preparing Odoo
 
 [Operator guide](docs/primer-ticket.md) · [Autonomy, diagnosis, timing and next test](docs/retrospectiva-ticket-yaml.md). The operator reports receiving only the final result during the first real run. Claude produced and reviewed the first delivery. The operator requested an E402 correction through the product. Claude selected the import movement, the adapter applied it and another Claude process approved the corrected candidate. No coordinator edit to the ticket files. Both original and renewed approvals and checks were revalidated. Original YAML null caused AttributeError and invalid weights replaced the object. Preserve both reports and both private snapshots.
 
-The original checkout must stay clean on 6038b77 until the human decides. Run this worktree's CLI against that checkout. The latest private candidate is da939941ac83d7adeac8bfb31995d13fa1b349a5, descended from 1c6b0c3bdfa684713e20dabbf5f5db9bc1a3b0f8. The two client rounds used 51,874 tokens of 120,000 and 135.82 s of execution. The operator authorized only one extra round, now completed. No further calls, acceptance, integration or publication of the candidate. Product checks passed 1,609 tests, one skipped. The ticket independently passed 16 configuration tests, 7 originals and Ruff.
+The operator accepted the corrected delivery locally on 2026-12-15 at 23:33:43 Santo Domingo. The original checkout remains clean on 6038b77. Run this worktree's CLI against that checkout. The latest private candidate is da939941ac83d7adeac8bfb31995d13fa1b349a5, descended from 1c6b0c3bdfa684713e20dabbf5f5db9bc1a3b0f8. The two client rounds used 51,874 tokens of 120,000 and 135.82 s of execution. The operator authorized only one extra round, now completed. Closed without integration or publication. No further calls authorized. Product checks passed 1,609 tests, one skipped. The ticket independently passed 16 configuration tests, 7 originals and Ruff.
 
-The coordinator disappearance test is prepared only. Next select a disposable Odoo project and jointly authorize a ticket before any live work. Keep the comparative experiment suspended, B2 pending and C2 unstarted. No change to Urdivo, infrastructure, architecture items 3–6 or ADR-004 (Proposed).
+[Odoo readiness and coordinator exit protocol](docs/preparacion-odoo.md). Read-only discovery found three addons. A disposable Community 18 database passed dependency installation and ORM rollback. The candidate was excluded. Jointly choose the repository and mismatch rule before authorizing any execution. The passive observer was checked with sleep only. After read-only discovery was added, 1,611 tests passed, one skipped, 12 warnings. Ruff passed and strict mypy passed for the new module. The project still reports 765 errors against the 814-error baseline. Keep the comparative experiment suspended, B2 pending and C2 unstarted. No change to Urdivo, infrastructure, architecture items 3–6 or ADR-004 (Proposed).
 
 ## H31 · first B2 pending human decision, C2 paused
 

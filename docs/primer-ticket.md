@@ -57,7 +57,7 @@ El coordinador interpreta la petición y puede aclarar alcance o elegir archivos
 | MCP y bus | Identidades, asignaciones, buzones, bloqueos y entregas disponibles. El coordinador debía enlazar los pasos y vigilar la ejecución. |
 | Laboratorio | Ya automatizaba correcciones y recuperación en casos prefijados con directorios, credenciales y evaluadores específicos. |
 | Nuevo recorrido | Una orden prepara el alcance y solicita permiso. El supervisor opera en segundo plano y conserva un ticket activo por copia. |
-| Pendiente | Validar el recorrido con ambos participantes reales, ampliar a pruebas de Odoo sobre una copia desechable y mejorar la selección en repositorios ambiguos. |
+| Pendiente | Ampliar a pruebas de Odoo sobre una copia desechable y mejorar la selección en repositorios ambiguos. |
 
 El supervisor crea un clon local sin remoto y espacios Git separados. Usa el bus FastAPI dentro del proceso, con SQLite por encargo y sesiones autenticadas distintas para coordinación, implementación y revisión. Entrega la instrucción por buzón. Dos invocaciones independientes de Claude Code reciben solo el contexto preparado, sin herramientas de terminal. Comparten cuenta, modelo y proveedor. El productor propone ediciones literales. El adaptador valida rutas, conserva pruebas anteriores, aplica y confirma el cambio en privado. El revisor recibe el árbol pertinente, el diff y los resultados de pruebas. Sus observaciones viajan por el bus a una segunda entrega si corresponde. La decisión de revisión queda ligada al commit exacto.
 
@@ -67,4 +67,8 @@ El perfil propone 120.000 tokens nominales por ticket. Como referencia, una entr
 
 ## Caso real de validación YAML
 
-En Agent Bus, `load_config` lanza AttributeError para `reputation: []` y acepta una cadena donde espera un objeto de pesos con `reputation: {weights: invalid}`. Se reprodujeron ambos comportamientos con YAML temporal. Las siete pruebas previas de configuración pasan. El encargo debe rechazar ambos casos con ValueError, conservar configuraciones válidas y valores por defecto y aportar pruebas específicas. La selección prevista comprende `src/agent_bus/config.py`, `tests/unit/test_config.py`, `AGENTS.md` y `CLAUDE.md`. El ticket ya se ejecutó y se devolvió una vez. La entrega corregida espera la decisión final. Véase la [retrospectiva y prueba de continuidad pendiente](retrospectiva-ticket-yaml.md).
+En Agent Bus, `load_config` lanza AttributeError para `reputation: []` y acepta una cadena donde espera un objeto de pesos con `reputation: {weights: invalid}`. Se reprodujeron ambos comportamientos con YAML temporal. Las siete pruebas previas de configuración pasan. El encargo debe rechazar ambos casos con ValueError, conservar configuraciones válidas y valores por defecto y aportar pruebas específicas. La selección prevista comprende `src/agent_bus/config.py`, `tests/unit/test_config.py`, `AGENTS.md` y `CLAUDE.md`. El ticket ya se ejecutó y se devolvió una vez. El operador aceptó la entrega corregida da93994. El ticket está cerrado sin publicación. Véase la [retrospectiva y prueba de continuidad pendiente](retrospectiva-ticket-yaml.md).
+
+## Preparar un repositorio Odoo
+
+Desde el repositorio de módulos, ejecuta `agent-bus preparar-odoo --community /ruta/a/odoo`. Puedes omitir la opción si solo quieres ver módulos, pruebas y dependencias declaradas. Se examina el último commit. El comando no ejecuta los módulos ni consume inferencia. La [preparación del primer caso](preparacion-odoo.md) explica qué falta para verificarlo.
