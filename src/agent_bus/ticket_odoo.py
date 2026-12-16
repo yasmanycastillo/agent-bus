@@ -10,10 +10,21 @@ import tempfile
 
 from agent_bus.ticket_runtime import Data, require
 
+BRIEF = (
+    "Resuelve nombres en la importación de inventario aplicando la misma _normalize_loose al Excel y a todos los "
+    "productos activos visibles. No pierdas coincidencias por prefiltrar. Respeta permisos, empresa e idioma. "
+    "Incluye apóstrofos, comillas mezcladas, Unicode y comodines literales. Si código y nombre únicos discrepan, "
+    "bloquea y explica fila, código y nombre. Sin código o con código desconocido o compartido, no elijas entre "
+    "varias coincidencias normalizadas. Conserva el código único ante un nombre ambiguo y las reglas de archivados, "
+    "sin nuevas reactivaciones implícitas. Evita releer el catálogo por fila. Si usas una tabla, limítala al encargo "
+    "e invalida tras reactivar. Ambos modos XLSX. Añade regresiones sin modificar pruebas existentes. "
+    "No cambies plantillas, esquema ni dependencias. Una sola entrega con revisión Odoo y Ruff."
+)
 MODULE = "sync_inventory_adjustment"
 SOURCE = MODULE + "/models/inventory_import_wizard.py"
 TEST = MODULE + "/tests/test_inventory_import_match.py"
 BASE = "bfa6455b17f7ae3571f3d4364f9a3adc524ae7f0"
+PARENT = "345a17708d03a92451025825e6a3695c931567ed"
 CORE = "4261775dbea1789feb0b57b7505b40a3852733ad"
 
 # The database, filestore and logs live only in the private mount namespace.
@@ -87,6 +98,22 @@ test ! -e /tmp/socket/.s.PGSQL.54182 && test ! -f /tmp/pg/postmaster.pid && echo
 """
 
 
+# Run the initial module tests unchanged against the new code as well as the
+# predecessor tests that the Git verifier restores when a candidate adds tests.
+ORIGINAL_TESTS = r"""
+mkdir /tmp/original
+cp -R /custom/"$mod" /tmp/original/
+cp -R /base/"$mod"/tests/. /tmp/original/"$mod"/tests/
+: > /tmp/odoo.log
+odoo -d upgrade --addons-path="$common,/tmp/original" -u "$mod" --test-tags "/$mod" --stop-after-init || {
+    grep -E 'FAIL:|ERROR:' /tmp/odoo.log
+    exit 1
+}
+grep -Fq 'odoo.tests.result: 0 failed, 0 error(s) of 52 tests' /tmp/odoo.log
+echo 'Original inventory tests passed'
+"""
+
+
 def report(code: int, output: bytes) -> Data:
     text = output.decode(errors="replace")
     counts = [
@@ -118,12 +145,12 @@ def report(code: int, output: bytes) -> Data:
     )
 
 
-def check_environment(repo: Path) -> Path:
+def check_environment(repo: Path, *, successor: bool = False) -> Path:
     from agent_bus.ticket import git
 
     core = Path.home() / "src/odoo/core"
     require(
-        git(repo, "rev-parse", "HEAD") == BASE
+        git(repo, "rev-parse", "HEAD") == (PARENT if successor else BASE)
         and git(core, "rev-parse", "HEAD") == CORE
         and not git(core, "status", "--porcelain", "--untracked-files=no"),
         "El piloto necesita las revisiones preparadas de inventario y Community.",
@@ -131,10 +158,19 @@ def check_environment(repo: Path) -> Path:
     return core
 
 
-def suite(root: Path, repo: Path) -> Data:
+def suite(root: Path, repo: Path, *, successor: bool = False) -> Data:
     from agent_bus.ticket import git
 
-    core = check_environment(repo)
+    core = check_environment(repo, successor=successor)
+    script = SCRIPT
+    if successor:
+        checks = Path(__file__).with_name("inventory_checks.py").read_text()
+        marker = '/venv/bin/python -B /core/odoo-bin shell "${args[@]}" -d upgrade'
+        require(SCRIPT.count(marker) == 1, "No se localizó la verificación independiente.")
+        script = SCRIPT.replace(marker, ORIGINAL_TESTS + marker).replace(
+            "env.cr.rollback()", "env.cr.rollback()\n" + checks + "\nrun(env)"
+        )
+
     with tempfile.TemporaryDirectory() as tmp:
         git(Path(tmp), "clone", "--no-local", "--no-checkout", "--", str(repo), "base")
         base = Path(tmp) / "base"
@@ -176,7 +212,7 @@ def suite(root: Path, repo: Path) -> Data:
             command.extend(["--ro-bind", str(path), dest])
         result = subprocess.run(
             [*command, "--chdir", "/tmp", "/bin/bash", "-se"],
-            input=SCRIPT.encode(),
+            input=script.encode(),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=240,
@@ -187,4 +223,13 @@ def suite(root: Path, repo: Path) -> Data:
                 "PATH": "/usr/lib/postgresql/16/bin:/usr/bin:/bin",
             },
         )
-    return report(result.returncode, result.stdout)
+    data = report(result.returncode, result.stdout)
+    if successor:
+        data["original_52"] = b"Original inventory tests passed" in result.stdout
+        data["independent"] = b"Independent inventory checks passed" in result.stdout
+        data["checks_sha256"] = hashlib.sha256(script.encode()).hexdigest()
+        if not data["independent"] or not data["original_52"] or data["tests"] < 110:
+            data["status"] = "insufficient"
+        data["summary"] += " · base 52 " + ("OK" if data["original_52"] else "sin validar")
+        data["summary"] += " · nombres " + ("OK" if data["independent"] else "sin validar")
+    return data

@@ -23,8 +23,12 @@ from agent_bus.ticket_runtime import BUDGET, LIMIT, MODEL, Data, require
 
 def location() -> tuple[Path, Path]:
     repo = Path(jobs.git(Path.cwd(), "rev-parse", "--show-toplevel"))
+    return repo, ticket_home(repo)
+
+
+def ticket_home(repo: Path) -> Path:
     key = hashlib.sha256(os.fsencode(repo)).hexdigest()
-    return repo, Path.home() / ".local/share/agent-bus/tickets" / key
+    return Path.home() / ".local/share/agent-bus/tickets" / key
 
 
 def latest(home: Path) -> Path | None:
@@ -58,6 +62,11 @@ def launch(home: Path, d: Data) -> None:
 def dispatch(home: Path, d: Data, fd: int) -> None:
     folder = home / uuid4().hex
     folder.mkdir(mode=0o700)
+    start(folder, d, fd)
+
+
+def start(folder: Path, d: Data, fd: int) -> None:
+    home = folder.parent
     d.setdefault("started", time.time())
     d["launcher"] = dict(pid=os.getpid(), sid=os.getsid(0), dispatched=time.time())
     jobs.save(folder, d)
@@ -95,6 +104,7 @@ def correct(
 ) -> None:
     require(
         d["state"] == "pendiente de decisión"
+        and "predecessor" not in d
         and "previous" not in d
         and d["round"] == 1
         and not d.get("uncertain")
@@ -162,6 +172,14 @@ def correct(
 
 
 def show(d: Data) -> None:
+    if d["state"] == "preparado":
+        click.echo(
+            f"Preparado · sin iniciar · {jobs.budget(d):,} tokens nominales · una entrega · dos llamadas"
+        )
+        click.echo(d["text"])
+        click.echo("Base privada · " + d["base"])
+        click.echo("Archivos · " + ", ".join(d["files"] + d["tests"]))
+        return
     elapsed = d.get("ended", time.time()) - d["started"]
     if "previous" in d:
         elapsed -= d["requested"] - d["previous"]["ended"]
@@ -175,7 +193,7 @@ def show(d: Data) -> None:
         click.echo("Consumo pendiente de confirmar.")
     costs = [r["usd"] for r in d["reports"]]
     cost = f" · estimación del cliente USD {sum(costs):.4f}" if costs and None not in costs else ""
-    click.echo(f"Tokens confirmados {d['spent']:,} de {BUDGET:,}{cost}")
+    click.echo(f"Tokens confirmados {d['spent']:,} de {jobs.budget(d):,}{cost}")
     if d.get("changed"):
         click.echo("Archivos · " + ", ".join(d["changed"]))
     reports = d["reports"][2:] if "previous" in d else d["reports"]
@@ -217,7 +235,7 @@ def show(d: Data) -> None:
     if d["state"] == "pendiente de decisión":
         options = (
             "aceptar o rechazar"
-            if "previous" in d or d["round"] > 1
+            if "previous" in d or "predecessor" in d or d["round"] > 1
             else "aceptar, corregir o rechazar"
         )
         click.echo(f"Decide con agent-bus ticket ({options}). Consulta cambios o detalle.")
@@ -294,12 +312,119 @@ async def validate(folder: Path, d: Data) -> None:
         await jobs.verify(bus, folder, d, False)
 
 
+def prepare_successor(folder: Path, parent: Data) -> Path:
+    from agent_bus import ticket_odoo as o
+
+    require(
+        parent.get("inventory18")
+        and parent.get("sha") == o.PARENT
+        and parent["state"] == "pendiente de decisión"
+        and parent["base"] == o.BASE,
+        "Se necesita la entrega de inventario pendiente.",
+    )
+    jobs.source_ok(parent)
+    origin = folder / "target"
+    require(jobs.git(origin, "rev-parse", "topic") == o.PARENT, "La entrega cambió.")
+    repo = folder.parent / ("sucesor-" + folder.name)
+    if repo.exists():
+        existing = latest(ticket_home(repo))
+        require(
+            existing and jobs.load(existing).get("predecessor", {}).get("folder") == folder.name,
+            "La copia ya existe sin un vínculo válido.",
+        )
+        return repo
+    o.check_environment(Path(parent["repo"]))
+    repo.mkdir(mode=0o700)
+    jobs.git(repo, "clone", "--no-local", "--no-checkout", "--", str(origin), ".")
+    jobs.git(repo, "remote", "remove", "origin")
+    jobs.git(repo, "checkout", "-b", "sucesor", o.PARENT)
+    d = jobs.plan(repo, o.BRIEF, (o.SOURCE,), (o.TEST,))
+    d.update(
+        state="preparado",
+        inventory18=True,
+        predecessor=dict(
+            folder=folder.name,
+            repo=parent["repo"],
+            sha=o.PARENT,
+            base=o.BASE,
+            digest=hashlib.sha256((folder / "ticket.json").read_bytes()).hexdigest(),
+        ),
+        budget=80000,
+        max_calls=2,
+        max_deliveries=1,
+        config=["Odoo 18 · nombres"],
+    )
+    jobs.prompt_files(repo, d)
+    home = ticket_home(repo)
+    home.mkdir(mode=0o700, parents=True, exist_ok=False)
+    draft = home / uuid4().hex
+    draft.mkdir(mode=0o700)
+    jobs.save(draft, d)
+    (home / "current").write_text(draft.name)
+    return repo
+
+
+def start_successor(folder: Path, d: Data, fd: int) -> None:
+    from agent_bus import ticket_odoo as o
+
+    require(
+        d["state"] == "preparado"
+        and "predecessor" in d
+        and not d["reports"]
+        and d["spent"] == 0
+        and "started" not in d,
+        "El sucesor no está disponible para iniciar.",
+    )
+    link = d["predecessor"]
+    parent_dir = latest(ticket_home(Path(link["repo"])))
+    require(
+        parent_dir is not None
+        and parent_dir.name == link["folder"]
+        and hashlib.sha256((parent_dir / "ticket.json").read_bytes()).hexdigest() == link["digest"],
+        "El expediente anterior cambió.",
+    )
+    assert parent_dir is not None
+    jobs.source_ok(jobs.load(parent_dir))
+    jobs.source_ok(d)
+    repo = Path(d["repo"])
+    o.check_environment(repo, successor=True)
+    require(
+        d["base"] == link["sha"] == o.PARENT
+        and d["inventory18"]
+        and d["budget"] == jobs.budget(d)
+        and d["max_calls"] == 2
+        and d["max_deliveries"] == 1
+        and link["base"] == o.BASE
+        and not jobs.git(repo, "remote")
+        and d["files"] == [o.SOURCE]
+        and d["tests"] == [o.TEST]
+        and d["text"] == o.BRIEF
+        and d["model"] == MODEL
+        and d["rules"] == jobs.plan(repo, o.BRIEF, (o.SOURCE,), (o.TEST,))["rules"],
+        "Cambió el alcance del sucesor.",
+    )
+    jobs.prompt_files(repo, d)
+    runtime.preflight()
+    d["state"] = "iniciando"
+    start(folder, d, fd)
+
+
 @click.command()
 @click.argument(
     "accion",
     default="estado",
     type=click.Choice(
-        ["estado", "cambios", "detalle", "anterior", "corregir", "aceptar", "rechazar"]
+        [
+            "preparar-sucesor",
+            "iniciar",
+            "estado",
+            "cambios",
+            "detalle",
+            "anterior",
+            "corregir",
+            "aceptar",
+            "rechazar",
+        ]
     ),
 )
 @click.argument("observacion", required=False)
@@ -308,7 +433,9 @@ async def validate(folder: Path, d: Data) -> None:
     is_flag=True,
     help="Limita la corrección a mover un import existente en pruebas.",
 )
-@click.option("--autorizar", is_flag=True, help="Autoriza una devolución con el saldo del ticket.")
+@click.option(
+    "--autorizar", is_flag=True, help="Autoriza una devolución o el inicio de un sucesor preparado."
+)
 def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autorizar: bool) -> None:
     """Consulta o decide el último ticket del repositorio. Nunca publica."""
     try:
@@ -330,8 +457,22 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 )
                 jobs.save(folder, d)
                 jobs.notify(folder, d)
-            elif not free and time.time() - d["started"] > LIMIT:
+            elif not free and "started" in d and time.time() - d["started"] > LIMIT:
                 click.echo("Plazo superado. El supervisor sigue ocupado.")
+            if accion in ("preparar-sucesor", "iniciar"):
+                require(
+                    free and not observacion and not solo_importaciones, "Operación no disponible."
+                )
+                if accion == "preparar-sucesor":
+                    require(not autorizar, "La preparación no admite autorización de gasto.")
+                    click.echo(str(prepare_successor(folder, d)))
+                else:
+                    require(
+                        autorizar, "Se requiere autorización explícita para iniciar el sucesor."
+                    )
+                    start_successor(folder, d, lock.fileno())
+                    click.echo("Sucesor delegado sin publicación.")
+                return
             if accion == "corregir":
                 require(free, "Hay una operación en curso.")
                 correct(

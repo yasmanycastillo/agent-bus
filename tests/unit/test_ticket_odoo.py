@@ -53,3 +53,33 @@ def test_inventory_plan_scopes_files_without_launch(tmp_path, monkeypatch):
     assert ticket_odoo.SOURCE in result.output and ticket_odoo.TEST in result.output
     assert "Configuración detectada · Odoo 18" in result.output
     assert CliRunner().invoke(app, [*args, "--archivo", "otro.py"]).exit_code != 0
+
+
+def test_successor_oracle_equivalence_and_literal_wildcards():
+    from agent_bus.inventory_checks import canonical
+
+    assert canonical("D’Art") == canonical(" d' art ") == canonical("D`ART")
+    assert canonical("Riel 3''") == canonical('Riel 3"')
+    assert canonical("Straße") == canonical("STRASSE")
+    assert canonical("árido") != canonical("arido")
+    assert canonical("Pieza %_A") != canonical("Pieza XYA")
+
+
+def test_successor_requires_extended_evidence(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(ticket_odoo, "check_environment", lambda repo, successor: repo)
+    monkeypatch.setattr(ticket, "git", lambda *args: "")
+    data = GOOD.replace(b"52", b"55") * 2 + END
+
+    def simulate(command, **kw):
+        assert b"run(env)" in kw["input"]
+        assert b"Original inventory tests passed" in kw["input"]
+        return SimpleNamespace(returncode=0, stdout=data)
+
+    monkeypatch.setattr(ticket_odoo.subprocess, "run", simulate)
+    assert ticket_odoo.suite(tmp_path, tmp_path, successor=True)["status"] == "insufficient"
+    data = b"Independent inventory checks passed\n" + data
+    assert ticket_odoo.suite(tmp_path, tmp_path, successor=True)["status"] == "insufficient"
+    data = b"Original inventory tests passed\n" + data
+    assert ticket_odoo.suite(tmp_path, tmp_path, successor=True)["status"] == "passed"

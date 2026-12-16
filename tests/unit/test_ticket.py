@@ -213,9 +213,15 @@ fi
     assert result.returncode == 0, result.stderr
     folder = tickets.latest(tickets.location()[1])
     assert folder
-    deadline = time.monotonic() + 20
-    while not (folder / "aviso.txt").exists() and time.monotonic() < deadline:
-        time.sleep(0.1)
+
+    def wait_for_notice(path):
+        # The supervisor writes aviso.txt before the desktop request completes.
+        deadline = time.monotonic() + 20
+        while "notice_finished" not in jobs.load(path) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert (path / "aviso.txt").exists() and "notice_finished" in jobs.load(path)
+
+    wait_for_notice(folder)
     assert "pendiente de decisión" in run("ticket").stdout, jobs.load(folder)
     assert run("resolver", "Otro cambio", "--autorizar").returncode != 0
     original = jobs.load(folder)
@@ -236,9 +242,7 @@ fi
     assert result.returncode == 0, result.stderr
     current = tickets.latest(tickets.location()[1])
     assert current and current != folder
-    deadline = time.monotonic() + 20
-    while not (current / "aviso.txt").exists() and time.monotonic() < deadline:
-        time.sleep(0.1)
+    wait_for_notice(current)
     updated = jobs.load(current)
     assert updated["state"] == "pendiente de decisión", updated.get("error")
     assert original == jobs.load(folder) and updated["spent"] == 40
@@ -276,3 +280,140 @@ def test_return_limits_and_scope(project, tmp_path):
     with pytest.raises(ValueError, match="Solo se permite"):
         jobs.move_import(project, d, dict(move=dict(path="calc.py")))
     assert not jobs.git(project, "status", "--porcelain")
+
+
+@pytest.mark.parametrize("verdict", ["approve", "changes_requested"])
+def test_successor_limits_preserve_parent(project, monkeypatch, verdict):
+    from agent_bus import ticket_odoo as o
+
+    for path, source in [
+        (
+            o.SOURCE,
+            "class Demo:\n    def action_generate_template(self): return 'PRIVATE_TEMPLATE'\n    def action_import(self): return 0\n",
+        ),
+        (o.TEST, "def test_original(): pass\n"),
+    ]:
+        file = project / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(source)
+    jobs.git(project, "add", ".")
+    jobs.git(project, "commit", "-m", "inventory")
+    monkeypatch.setattr(o, "BASE", jobs.git(project, "rev-parse", "HEAD"))
+    home = tickets.ticket_home(project)
+    parent = home / "origin"
+    parent.mkdir(parents=True)
+    (home / "current").write_text(parent.name)
+    jobs.git(parent, "clone", "--no-local", str(project), "target")
+    target = parent / "target"
+    jobs.git(target, "checkout", "-b", "topic")
+    jobs.git(target, "commit", "--allow-empty", "-m", "candidate")
+    monkeypatch.setattr(o, "PARENT", jobs.git(target, "rev-parse", "HEAD"))
+    monkeypatch.setattr(o, "check_environment", lambda *a, **kw: project)
+    old = jobs.plan(project, "inventory", (o.SOURCE,), (o.TEST,))
+    old.update(
+        inventory18=True,
+        sha=o.PARENT,
+        state="pendiente de decisión",
+        spent=116488,
+        started=time.time(),
+    )
+    jobs.save(parent, old)
+    original = (parent / "ticket.json").read_bytes()
+    cli = CliRunner()
+    prepared = cli.invoke(app, ["ticket", "preparar-sucesor"])
+    assert prepared.exit_code == 0, prepared.output
+    repo = tickets.prepare_successor(parent, old)
+    assert str(repo) in prepared.output
+    assert not jobs.git(repo, "remote")
+    monkeypatch.chdir(repo)
+    draft = tickets.latest(tickets.ticket_home(repo))
+    d = jobs.load(draft)
+    assert jobs.budget(d) == 80000 and not d["spent"] and "started" not in d
+    for action in ("iniciar", "aceptar", "rechazar", "corregir"):
+        assert cli.invoke(app, ["ticket", action]).exit_code != 0
+    monkeypatch.setattr(runtime, "preflight", lambda: None)
+    calls = []
+
+    def invoke(prompt, timeout):
+        assert "PRIVATE_TEMPLATE" not in json.loads(prompt.split("\n", 1)[1])["files"][o.SOURCE]
+        assert "Do not change the signature" in prompt
+        calls.append(prompt)
+        if len(calls) == 1:
+            return response(
+                dict(
+                    cause="x",
+                    solution="y",
+                    risks="z",
+                    edits=[
+                        dict(path=o.SOURCE, old="return 0", new="return 1"),
+                        dict(path=o.TEST, old="", new="\ndef test_more(): pass\n"),
+                    ],
+                )
+            )
+        assert "diff" in prompt and "return 1" in prompt
+        return response(dict(verdict=verdict, reason="review", risks="none"))
+
+    monkeypatch.setattr(runtime, "invoke", invoke)
+    monkeypatch.setattr(
+        jobs,
+        "run_suite",
+        lambda root, data: dict(
+            status="passed",
+            summary="fixture",
+            tests=110,
+            independent=True,
+            command=["odoo-bin"],
+            ruff=dict(exit=0, command=["ruff", *data["changed"]]),
+        ),
+    )
+
+    def fake_start(folder, data, fd):
+        data["started"] = time.time()
+        jobs.save(folder, data)
+        monkeypatch.setattr(jobs, "notify", lambda *_: "fixture")
+        jobs.supervise(folder)
+
+    monkeypatch.setattr(tickets, "start", fake_start)
+    jobs.save(parent, {**old, "state": "rechazado"})
+    assert cli.invoke(app, ["ticket", "iniciar", "--autorizar"]).exit_code != 0
+    jobs.save(parent, old)
+    run = cli.invoke(app, ["ticket", "iniciar", "--autorizar"])
+    assert run.exit_code == 0, run.output
+    d = jobs.load(draft)
+    assert len(calls) == 2 and d["spent"] == 20, d
+    if verdict == "approve":
+        assert d["state"] == "pendiente de decisión", d.get("error")
+        assert d["verification"]["result"]["original"]["independent"]
+        assert "corregir" not in cli.invoke(app, ["ticket"]).output
+    else:
+        assert d["state"] == "bloqueado" and "no quedan entregas" in d["error"]
+    assert not (draft / "entrega-2.patch").exists()
+    with pytest.raises(ValueError, match="Secuencia"):
+        jobs.turn(draft, d, "dev", repo, "")
+    assert cli.invoke(app, ["ticket", "iniciar", "--autorizar"]).exit_code != 0
+    with pytest.raises(ValueError, match="ronda"):
+        tickets.correct(
+            home, draft, {**d, "state": "pendiente de decisión"}, -1, "otra", False, True
+        )
+    assert (parent / "ticket.json").read_bytes() == original and tickets.latest(home) == parent
+
+
+def test_successor_reserve_and_overrun(project, monkeypatch, tmp_path):
+    d = jobs.plan(project, "Fix", (), ())
+    d.update(
+        predecessor={},
+        started=time.time(),
+        round=1,
+        spent=60001,
+        reports=[dict(actor="dev", tokens=60001)],
+    )
+    with pytest.raises(ValueError, match="Saldo"):
+        jobs.turn(tmp_path, d, "bob", project, "")
+    d.update(spent=60000, reports=[dict(actor="dev", tokens=60000)], diff="diff", preview={})
+    monkeypatch.setattr(jobs, "prompt_files", lambda *_: {})
+    reply = response({})
+    reply["usage"]["input_tokens"] = 19998
+    monkeypatch.setattr(runtime, "invoke", lambda *_: reply)
+    with pytest.raises(ValueError, match="superior"):
+        jobs.turn(tmp_path, d, "bob", project, "")
+    assert jobs.load(tmp_path)["spent"] == 80001

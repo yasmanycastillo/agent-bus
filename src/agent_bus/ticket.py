@@ -161,6 +161,10 @@ def plan(repo: Path, text: str, files: tuple[str, ...], tests: tuple[str, ...]) 
     return d
 
 
+def budget(d: Data) -> int:
+    return 80_000 if "predecessor" in d else BUDGET
+
+
 def contents(repo: Path, d: Data) -> dict[str, str]:
     paths = d["rules"] + d["files"] + d["tests"]
     require(
@@ -168,10 +172,29 @@ def contents(repo: Path, d: Data) -> dict[str, str]:
         "Faltan archivos autorizados.",
     )
     require(
-        sum((repo / p).stat().st_size for p in paths) <= 60000,
-        "Contexto superior a 60 KB. Reduce el alcance.",
+        sum((repo / p).stat().st_size for p in paths) <= (90000 if "predecessor" in d else 60000),
+        "Archivos demasiado grandes para el perfil. Reduce el alcance.",
     )
     return {p: (repo / p).read_text() for p in paths}
+
+
+def prompt_files(repo: Path, d: Data) -> dict[str, str]:
+    files = contents(repo, d)
+    if "predecessor" in d:
+        from agent_bus.ticket_odoo import SOURCE
+
+        source = files[SOURCE]
+        begin = source.index("    def action_generate_template(")
+        end = source.index("    def action_import(", begin)
+        files[SOURCE] = (
+            source[:begin]
+            + "    # Generación de plantilla omitida, fuera del encargo.\n"
+            + source[end:]
+        )
+        require(
+            sum(len(s.encode()) for s in files.values()) <= 60000, "Contexto del sucesor excesivo."
+        )
+    return files
 
 
 def save(folder: Path, d: Data) -> None:
@@ -405,7 +428,16 @@ def apply_edits(root: Path, d: Data, answer: Data) -> None:
 def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> Data:
     dev = actor == "dev"
     need = 60000 if dev else 20000
-    require(BUDGET - d["spent"] >= need, "Saldo preventivo insuficiente para continuar.")
+    if "predecessor" in d:
+        actors = [report["actor"] for report in d["reports"]]
+        require(
+            d["round"] == 1
+            and not d.get("uncertain")
+            and (actors, actor) in [([], "dev"), (["dev"], "bob")]
+            and d["spent"] == sum(r["tokens"] for r in d["reports"]),
+            "Secuencia del sucesor agotada o incierta.",
+        )
+    require(budget(d) - d["spent"] >= need, "Saldo preventivo insuficiente para continuar.")
     left = int(LIMIT - (time.time() - d["started"]))
     require(left > 10, "Tiempo agotado.")
     instruction = (
@@ -431,7 +463,7 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
         implementation=d["files"],
         tests=d["tests"],
         instructions=d["rules"],
-        files=contents(workspace, d),
+        files=prompt_files(workspace, d),
         feedback=feedback,
     )
     if "previous" in d:
@@ -465,7 +497,7 @@ def turn(folder: Path, d: Data, actor: str, workspace: Path, feedback: str) -> D
     d["reports"].append(report)
     d.update(spent=d["spent"] + report["tokens"], uncertain=False)
     save(folder, d)
-    require(d["spent"] <= BUDGET, "Consumo superior al presupuesto nominal.")
+    require(d["spent"] <= budget(d), "Consumo superior al presupuesto nominal.")
     require(time.time() - d["started"] <= LIMIT, "Plazo de ejecución agotado.")
     require(
         not reply.get("is_error") and report["models"] == [MODEL],
@@ -498,7 +530,10 @@ def run_suite(root: Path, d: Data) -> Data:
     if d.get("inventory18"):
         from agent_bus import ticket_odoo
 
-        result = ticket_odoo.suite(root, Path(d["repo"]))
+        if "predecessor" in d:
+            result = ticket_odoo.suite(root, Path(d["repo"]), successor=True)
+        else:
+            result = ticket_odoo.suite(root, Path(d["repo"]))
         return runtime.with_lint(root, result, d.get("lint"))
     return runtime.suite(root, d["tests"], d.get("lint"))
 
@@ -533,7 +568,13 @@ async def verify(bus: Channel, folder: Path, d: Data, prepare: bool) -> None:
         and diff(folder, d) == d["diff"],
         "La evidencia ya no corresponde a la entrega.",
     )
-    if "previous" in d:
+    if "predecessor" in d:
+        require(
+            result["suite"].get("independent")
+            and ("original" not in result or result["original"].get("independent")),
+            "Falta la verificación de nombres del sucesor.",
+        )
+    if "previous" in d or "predecessor" in d:
         require(
             result["suite"]["ruff"]["exit"] == 0
             and result["suite"]["ruff"]["command"][-len(d["changed"]) :] == d["changed"],
@@ -576,7 +617,7 @@ async def execute(folder: Path, d: Data) -> None:
     save(folder, d)
     async with channel(folder, d) as bus:
         await assign(bus, d)
-        for n in (1,) if prior else (1, 2):
+        for n in (1,) if prior or "predecessor" in d else (1, 2):
             d["round"] = n
             source_ok(d)
             feedback = await context(bus, d, "dev")
@@ -592,7 +633,7 @@ async def execute(folder: Path, d: Data) -> None:
             save(folder, d)
             reviewer = folder / f"review-{n}"
             git(target, "worktree", "add", "--detach", str(reviewer), d["sha"])
-            if prior:
+            if prior or "predecessor" in d:
                 d["lint"] = d["changed"]
                 require(
                     set(d["lint"]) <= set(d["files"] + d["tests"]), "Fuera del alcance autorizado."
@@ -630,7 +671,7 @@ async def execute(folder: Path, d: Data) -> None:
                 await verify(bus, folder, d, True)
                 d.update(state="pendiente de decisión", phase="Operador")
                 return
-        raise ValueError("El revisor pide más cambios tras dos entregas.")
+        raise ValueError("El revisor pide cambios y no quedan entregas disponibles.")
 
 
 def failure(exc: Exception) -> str:
