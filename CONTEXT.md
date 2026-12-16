@@ -2,7 +2,15 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## Current priority · First ticket accepted locally · Odoo deliveries unaccepted
+## Current priority · First ticket accepted locally · Odoo ecf605b accepted locally
+
+## Reusable Odoo 18 preparation · 2026-12-16
+
+[Operator demo, first-ticket accounting and recovery](docs/odoo-reutilizable.md). f2e6e80 prepared two synthetic repositories without ticket-specific product edits. Local baseline suites took 16.20 and 15.88 seconds. The separate interruption trial recovered only the pending reviewer with simulated inference. Full suite 1,632 passed, one skipped. Eight profile tests passed including the subsequently added recovery test. Historical type debt remains 765 against 814. No new live inference or second business repository selected. Await the operator's project and defect, then present scope, environment and budget before any inference. Keep H31 suspended and ADR-004 Proposed. NFKC, unique-code precedence over an ambiguous excluding name, README alignment and permanent two-sheet coverage still require decisions.
+
+## Functional acceptance · 2026-12-16 09:38:56 Santo Domingo
+
+The operator accepted ecf605b via the standard CLI after E4 and Git revalidation. An output pipe closed early after persistence. A new client confirmed accepted. No integration, publication or deployment. 345a177 remains pending, 5ffb9cb blocked. Earlier checkpoints below are historical. The two producers differed by 22,324 tokens, including 20,738 fewer output tokens (92.90%). No causal estimate for knowledge reuse.
 
 ## Odoo continuation · 2026-12-16
 
