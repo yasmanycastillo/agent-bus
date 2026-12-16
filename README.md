@@ -9,6 +9,13 @@ El hub conserva los pendientes en SQLite. Cada agente tiene una identidad propia
 puede trabajar desde su cliente MCP o responder consultas mediante un listener.
 La consola permite supervisar tareas, solicitudes humanas y reservas.
 
+## Delegar un ticket en un repositorio existente
+
+Con esta versión instalada y la sesión de Claude Code preparada, abre el proyecto y ejecuta
+`agent-bus resolver "Describe el problema, el resultado esperado y las restricciones"`.
+Revisa el alcance antes de autorizar. Al volver, usa `agent-bus ticket`.
+La aceptación deja intacta tu rama. [Guía del primer ticket y límites del perfil Python](docs/primer-ticket.md).
+
 ## Instalar como MCP
 
 Elige el cliente: `codex`, `agy`, `hermes`, `claude`, `cursor`, `grok` o `gemini`.

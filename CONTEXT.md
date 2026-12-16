@@ -2,6 +2,14 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Current priority · Delegate a real development ticket
+
+[First-day guide, usability audit and proposed permissions](docs/primer-ticket.md). Use the working branch CLI `agent-bus resolver` and `agent-bus ticket`. The existing global executable may be older. One clean Git checkout, scoped Python edits and pytest, separate Claude Code sessions sharing one account, local human decision, no publication. The CLI supervises the assignment, revision, feedback and Git verification through the existing authenticated bus. No experimental script or standalone hub needed.
+
+The operator suspended the comparative experiment. Keep B2 pending and C2 unstarted. Do not spend inference on H31. Its prior approval does not authorize live product turns. The proposed first real ticket is a reproduced YAML validation defect in load_config. Malformed reputation and weights mappings are handled inconsistently. No Odoo repository has been selected. Await authorization for sending the scoped code and spending up to a nominal 120,000 tokens before delegating. No real participants have been run for this product increment.
+
+The local Claude subscription check, isolated config suite (7 passing) and plan selection succeeded. Automated checks included a detached CLI with a fake executable, correction and rejection paths, real Git and authenticated review. Product suite 1,608 passed, one skipped. A real end-to-end result remains the product acceptance criterion. No changes to Urdivo, deployment, architecture items 3–6 or ADR-004 (Proposed).
+
 ## H31 · first B2 pending human decision, C2 paused
 
 [H31 frozen synthetic rules](docs/research/consolidacion/31-reglas.md) define two paired tasks and a separate controlled correction. [Operator guide and budget](docs/research/consolidacion/31-h31.md) · [Five deterministic runs](docs/research/consolidacion/31-evidencia.json). Both pairs and the separate correction finished with 37/37 each. Human decisions were simulated. Detached demo C2-1-d32f20cbf1 remains available for inspection and decision. Supervisor loss and insufficient balance preserve progress without automatic retry. Lab tests passed 25/25 and product tests passed 1,603 with one skip. H25 and H28 archives verified.
