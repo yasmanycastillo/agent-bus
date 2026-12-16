@@ -1,0 +1,378 @@
+[
+  {
+    "mode": "B2",
+    "pair": 1,
+    "rules": "af4a4081bbacecaf5c11f8788e5d15e06c6d24d17b157d8f0b6d23f27f790c61",
+    "engine": "deterministic",
+    "scenario": "straight",
+    "base": "b112db34a4e24b3699e7b855323315c12962a167",
+    "sha": "23d94e74f564fdb417b898fb9e5933de6ed7fba5",
+    "tree": "17f3fd9872572266fdda549ba65d4b97732898f1",
+    "round": 1,
+    "independent": "37/37",
+    "elapsed_s": 5.487656831741333,
+    "manual_code": 0,
+    "manual_sha": 1,
+    "manual_verdict": 1,
+    "id": "B2-1-2db0df4f09",
+    "decisions": [],
+    "validation": {
+      "git": true,
+      "G": null,
+      "missing": []
+    },
+    "operator_decision": "simulated",
+    "main_unchanged": true,
+    "notifications": [
+      {
+        "at": 1797384559.7836437,
+        "kind": "notification",
+        "state": "submitted"
+      },
+      {
+        "at": 1797384559.7889214,
+        "kind": "desktop",
+        "accepted": false
+      },
+      {
+        "at": 1797384562.1497083,
+        "kind": "notification",
+        "state": "reviewed"
+      },
+      {
+        "at": 1797384562.1548483,
+        "kind": "desktop",
+        "accepted": false
+      },
+      {
+        "at": 1797384564.6883261,
+        "kind": "notification",
+        "state": "awaiting_human"
+      },
+      {
+        "at": 1797384564.6936214,
+        "kind": "desktop",
+        "accepted": false
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "round": 1,
+        "sha": "23d94e74f564fdb417b898fb9e5933de6ed7fba5",
+        "visible": true,
+        "revision": null
+      },
+      {
+        "actor": "bob",
+        "round": 1,
+        "sha": "23d94e74f564fdb417b898fb9e5933de6ed7fba5",
+        "visible": true,
+        "verdict": "approve",
+        "reason": "R1-R7 reviewed in calibration",
+        "revision": null
+      }
+    ]
+  },
+  {
+    "mode": "C2",
+    "pair": 1,
+    "rules": "af4a4081bbacecaf5c11f8788e5d15e06c6d24d17b157d8f0b6d23f27f790c61",
+    "engine": "deterministic",
+    "scenario": "straight",
+    "base": "b112db34a4e24b3699e7b855323315c12962a167",
+    "sha": "23d94e74f564fdb417b898fb9e5933de6ed7fba5",
+    "tree": "17f3fd9872572266fdda549ba65d4b97732898f1",
+    "round": 1,
+    "independent": "37/37",
+    "elapsed_s": 2.19538950920105,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "id": "C2-1-dc62858af5",
+    "decisions": [
+      [
+        "handoff-114bb9391c5c",
+        "23d94e74f564fdb417b898fb9e5933de6ed7fba5",
+        "approve"
+      ]
+    ],
+    "validation": {
+      "git": true,
+      "G": {
+        "current": true,
+        "status": "passed",
+        "tree": "17f3fd9872572266fdda549ba65d4b97732898f1",
+        "resolution": "ffc91f00129e48faaad6d272ccd5623e",
+        "publication_authorized": false
+      },
+      "missing": []
+    },
+    "operator_decision": "simulated",
+    "main_unchanged": true,
+    "notifications": [
+      {
+        "at": 1797384568.0938208,
+        "kind": "notification",
+        "state": "awaiting_human"
+      },
+      {
+        "at": 1797384568.0993395,
+        "kind": "desktop",
+        "accepted": false
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "round": 1,
+        "sha": "23d94e74f564fdb417b898fb9e5933de6ed7fba5",
+        "visible": true,
+        "revision": null
+      },
+      {
+        "actor": "bob",
+        "round": 1,
+        "sha": "23d94e74f564fdb417b898fb9e5933de6ed7fba5",
+        "visible": true,
+        "verdict": "approve",
+        "reason": "R1-R7 reviewed in calibration",
+        "revision": "handoff-114bb9391c5c",
+        "resolution_id": "ffc91f00129e48faaad6d272ccd5623e"
+      }
+    ]
+  },
+  {
+    "mode": "C2",
+    "pair": 2,
+    "rules": "25bbe62024a1656de0161e81beb92b73082ab27f5f780bb7a9ea272446b6f3b5",
+    "engine": "deterministic",
+    "scenario": "straight",
+    "base": "41254a1614ab4fa3d96feba35b06f8b15f55b8cf",
+    "sha": "b8f54012274e5b98fb2ede6729906a021f775f23",
+    "tree": "c2aee5c30bb24bbae000f26931179cb85a8a2976",
+    "round": 1,
+    "independent": "37/37",
+    "elapsed_s": 2.2986371517181396,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "id": "C2-2-fe656c91b5",
+    "decisions": [
+      [
+        "handoff-0b751f83e1d6",
+        "b8f54012274e5b98fb2ede6729906a021f775f23",
+        "approve"
+      ]
+    ],
+    "validation": {
+      "git": true,
+      "G": {
+        "current": true,
+        "status": "passed",
+        "tree": "c2aee5c30bb24bbae000f26931179cb85a8a2976",
+        "resolution": "0778029ff6744afcbbd9c91f8aa1d387",
+        "publication_authorized": false
+      },
+      "missing": []
+    },
+    "operator_decision": "simulated",
+    "main_unchanged": true,
+    "notifications": [
+      {
+        "at": 1797384571.9757533,
+        "kind": "notification",
+        "state": "awaiting_human"
+      },
+      {
+        "at": 1797384571.981222,
+        "kind": "desktop",
+        "accepted": false
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "round": 1,
+        "sha": "b8f54012274e5b98fb2ede6729906a021f775f23",
+        "visible": true,
+        "revision": null
+      },
+      {
+        "actor": "bob",
+        "round": 1,
+        "sha": "b8f54012274e5b98fb2ede6729906a021f775f23",
+        "visible": true,
+        "verdict": "approve",
+        "reason": "R1-R7 reviewed in calibration",
+        "revision": "handoff-0b751f83e1d6",
+        "resolution_id": "0778029ff6744afcbbd9c91f8aa1d387"
+      }
+    ]
+  },
+  {
+    "mode": "B2",
+    "pair": 2,
+    "rules": "25bbe62024a1656de0161e81beb92b73082ab27f5f780bb7a9ea272446b6f3b5",
+    "engine": "deterministic",
+    "scenario": "straight",
+    "base": "41254a1614ab4fa3d96feba35b06f8b15f55b8cf",
+    "sha": "b8f54012274e5b98fb2ede6729906a021f775f23",
+    "tree": "c2aee5c30bb24bbae000f26931179cb85a8a2976",
+    "round": 1,
+    "independent": "37/37",
+    "elapsed_s": 5.434566974639893,
+    "manual_code": 0,
+    "manual_sha": 1,
+    "manual_verdict": 1,
+    "id": "B2-2-b34c1bb24c",
+    "decisions": [],
+    "validation": {
+      "git": true,
+      "G": null,
+      "missing": []
+    },
+    "operator_decision": "simulated",
+    "main_unchanged": true,
+    "notifications": [
+      {
+        "at": 1797384574.665107,
+        "kind": "notification",
+        "state": "submitted"
+      },
+      {
+        "at": 1797384574.668967,
+        "kind": "desktop",
+        "accepted": false
+      },
+      {
+        "at": 1797384577.2680616,
+        "kind": "notification",
+        "state": "reviewed"
+      },
+      {
+        "at": 1797384577.273261,
+        "kind": "desktop",
+        "accepted": false
+      },
+      {
+        "at": 1797384579.4155447,
+        "kind": "notification",
+        "state": "awaiting_human"
+      },
+      {
+        "at": 1797384579.4207773,
+        "kind": "desktop",
+        "accepted": false
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "round": 1,
+        "sha": "b8f54012274e5b98fb2ede6729906a021f775f23",
+        "visible": true,
+        "revision": null
+      },
+      {
+        "actor": "bob",
+        "round": 1,
+        "sha": "b8f54012274e5b98fb2ede6729906a021f775f23",
+        "visible": true,
+        "verdict": "approve",
+        "reason": "R1-R7 reviewed in calibration",
+        "revision": null
+      }
+    ]
+  },
+  {
+    "mode": "C2",
+    "pair": 1,
+    "rules": "af4a4081bbacecaf5c11f8788e5d15e06c6d24d17b157d8f0b6d23f27f790c61",
+    "engine": "deterministic",
+    "scenario": "correction",
+    "base": "b112db34a4e24b3699e7b855323315c12962a167",
+    "sha": "dbc70c03ed28f90fb9d0e220816b404478f37cf8",
+    "tree": "17f3fd9872572266fdda549ba65d4b97732898f1",
+    "round": 2,
+    "independent": "37/37",
+    "elapsed_s": 3.5809574127197266,
+    "manual_code": 0,
+    "manual_sha": 0,
+    "manual_verdict": 0,
+    "id": "C2-1-17f8743f7a",
+    "decisions": [
+      [
+        "handoff-74e11811617b",
+        "40ade3da1bcd16ecc6c4477c5fcf2c77d18d7198",
+        "changes_requested"
+      ],
+      [
+        "handoff-b5f38324af3a",
+        "dbc70c03ed28f90fb9d0e220816b404478f37cf8",
+        "approve"
+      ]
+    ],
+    "validation": {
+      "git": true,
+      "G": {
+        "current": true,
+        "status": "passed",
+        "tree": "17f3fd9872572266fdda549ba65d4b97732898f1",
+        "resolution": "bab1f30595d5408f97e779b7e46055d8",
+        "publication_authorized": false
+      },
+      "missing": []
+    },
+    "operator_decision": "simulated",
+    "main_unchanged": true,
+    "notifications": [
+      {
+        "at": 1797384584.2487993,
+        "kind": "notification",
+        "state": "awaiting_human"
+      },
+      {
+        "at": 1797384584.3215165,
+        "kind": "desktop",
+        "accepted": true
+      }
+    ],
+    "history": [
+      {
+        "actor": "dev",
+        "round": 1,
+        "sha": "40ade3da1bcd16ecc6c4477c5fcf2c77d18d7198",
+        "visible": true,
+        "revision": null
+      },
+      {
+        "actor": "bob",
+        "round": 1,
+        "sha": "40ade3da1bcd16ecc6c4477c5fcf2c77d18d7198",
+        "visible": true,
+        "verdict": "changes_requested",
+        "reason": "R4 counterexample: 1.005 needs ROUND_HALF_UP",
+        "revision": "handoff-74e11811617b",
+        "resolution_id": "23f88428c4f04faa8ab8228860122ef0"
+      },
+      {
+        "actor": "dev",
+        "round": 2,
+        "sha": "dbc70c03ed28f90fb9d0e220816b404478f37cf8",
+        "visible": true,
+        "revision": "handoff-74e11811617b"
+      },
+      {
+        "actor": "bob",
+        "round": 2,
+        "sha": "dbc70c03ed28f90fb9d0e220816b404478f37cf8",
+        "visible": true,
+        "verdict": "approve",
+        "reason": "R1-R7 reviewed in calibration",
+        "revision": "handoff-b5f38324af3a",
+        "resolution_id": "bab1f30595d5408f97e779b7e46055d8"
+      }
+    ]
+  }
+]
