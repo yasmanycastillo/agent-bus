@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import fcntl
+from functools import partial
 import hashlib
 import json
 import os
@@ -86,6 +87,9 @@ def start(folder: Path, d: Data, fd: int) -> None:
         )
         if k in os.environ
     }
+    if "pilot" in d:
+        env["AGENT_BUS_LOCK_FD"] = str(fd)
+        env["AGENT_BUS_RUN_OWNER"] = d["owner"]
     subprocess.Popen(
         [sys.executable, "-I", "-B", "-m", "agent_bus.ticket", str(folder)],
         stdin=subprocess.DEVNULL,
@@ -182,6 +186,12 @@ def show(d: Data) -> None:
         click.echo("Archivos · " + ", ".join(d["files"] + d["tests"]))
         return
     elapsed = d.get("ended", time.time()) - d["started"]
+    if d.get("return_run"):
+        start_at = d["hold"]["window"]["started"]
+        elapsed = d.get("ended", time.time()) - start_at if start_at else 0
+        click.echo(
+            f"Devolución {d['hold']['round']} · objetivo con margen · sin aceptación automática"
+        )
     if "previous" in d:
         elapsed -= d["requested"] - d["previous"]["ended"]
     click.echo(f"{d['state']} · {d.get('phase', 'Inicio')} · {elapsed:.0f} s de ejecución")
@@ -250,6 +260,26 @@ def show(d: Data) -> None:
             else "aceptar, corregir o rechazar"
         )
         click.echo(f"Decide con agent-bus ticket ({options}). Consulta cambios o detalle.")
+    if d.get("return_run"):
+        click.echo("Saldo objetivo " + str(d["hold"]["remaining"]) + " · no publicar.")
+        return
+    if d.get("hold") and d["state"] == "bloqueado":
+        if "window" in d["hold"]:
+            from agent_bus import correction
+
+            left = correction.seconds_left(d["hold"])
+            status = (
+                "autorizada, sin iniciar"
+                if d["hold"]["window"]["started"] is None
+                else f"{max(0, left)} s restantes"
+            )
+            click.echo(
+                f"Ventana de devolución {status}. Claude Code sin tope conjunto verificable. Saldo {d['hold']['remaining']} tokens."
+            )
+        click.echo(
+            "No aceptar. Devolución registrada sin despacho. El dictamen y las pruebas anteriores son históricos."
+        )
+        return
     if d["state"] == "bloqueado":
         click.echo(
             "Sin reintento automático. Revisa el detalle y el consumo antes de cerrar con rechazar."
@@ -265,14 +295,34 @@ def show(d: Data) -> None:
 @click.option(
     "--comprobar",
     is_flag=True,
-    help="Verifica Odoo localmente sin inferencia y conserva la evidencia.",
+    help="Comprueba el piloto o el perfil Odoo sin inferencia.",
 )
 @click.option("--inventario18", is_flag=True, help="Piloto local de importación Excel en Odoo 18.")
 @click.option("--plan", is_flag=True, help="Solo muestra el alcance. Sin agentes ni consumo.")
 @click.option(
     "--autorizar", is_flag=True, help="Autoriza el envío y gasto sin pregunta interactiva."
 )
+@click.option("--piloto", type=click.Choice(["compras", "orden"]))
+@click.option("--modalidad", type=click.Choice(["individual", "revision-secuencial"]))
+@click.option("--suscripcion", type=click.Choice(["claude", "codex", "agy"]))
+@click.option("--simular", is_flag=True)
+@click.option(
+    "--acreditar",
+    type=click.Path(path_type=Path),
+    help="Captura PNG local del ajuste de créditos de Claude Max.",
+)
+@click.option("--ejecutar", is_flag=True)
+@click.option("--devolucion", is_flag=True)
+@click.option("--escenario", default="ok", hidden=True)
 def resolver(
+    piloto: str | None,
+    modalidad: str | None,
+    suscripcion: str | None,
+    simular: bool,
+    acreditar: Path | None,
+    ejecutar: bool,
+    devolucion: bool,
+    escenario: str,
     problema: str,
     archivo: tuple[str, ...],
     prueba: tuple[str, ...],
@@ -285,6 +335,39 @@ def resolver(
 ) -> None:
     """Delega un ticket de Python en este repositorio, sin publicar."""
     try:
+        if (
+            piloto
+            or modalidad
+            or suscripcion
+            or simular
+            or acreditar
+            or ejecutar
+            or devolucion
+            or escenario != "ok"
+        ):
+            from agent_bus import pilot
+
+            require(
+                piloto
+                and suscripcion
+                and not (
+                    archivo or prueba or odoo or presupuesto or plan or inventario18 or autorizar
+                ),
+                "Elige --piloto y --suscripcion sin otros perfiles.",
+            )
+            pilot.launch(
+                problema,
+                str(piloto),
+                modalidad or "individual",
+                str(suscripcion),
+                simular,
+                comprobar,
+                ejecutar,
+                devolucion,
+                escenario,
+                acreditar,
+            )
+            return
         repo, home = location()
         require(
             odoo or (presupuesto is None and not comprobar), "Usa --odoo para preparar este perfil."
@@ -315,6 +398,11 @@ def resolver(
                 inventory18=True,
                 config=["Odoo 18 · instalación, actualización y Excel independiente"],
             )
+        from agent_bus import procedures
+
+        for role in ("lead", "dev", "bob", "verify"):
+            context = procedures.packet(d, role, jobs.budget(d))
+            click.echo(f"{role} · " + ", ".join(context["steps"]))
         click.echo(f"{repo} · {d['branch']} · {d['text']}")
         if comprobar or plan:
             click.echo("Comprobación local sin inferencia ni envío del encargo.")
@@ -524,6 +612,15 @@ def start_successor(folder: Path, d: Data, fd: int) -> None:
     default="estado",
     type=click.Choice(
         [
+            "cancelar",
+            "reanudar",
+            "solicitar-cambios",
+            "aprendizaje",
+            "editorial",
+            "contraste",
+            "objetivo",
+            "ventana",
+            "procedimientos",
             "preparacion",
             "recuperar",
             "reanudar-revision",
@@ -548,11 +645,36 @@ def start_successor(folder: Path, d: Data, fd: int) -> None:
 @click.option(
     "--autorizar",
     is_flag=True,
-    help="Autoriza la devolución, el inicio del sucesor o la reanudación de su revisión.",
+    help="Autoriza el inicio del piloto, la devolución, el inicio del sucesor o su revisión.",
 )
-def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autorizar: bool) -> None:
+@click.option("--id", "ident")
+def ticket(
+    ident: str | None,
+    accion: str,
+    observacion: str | None,
+    solo_importaciones: bool,
+    autorizar: bool,
+) -> None:
     """Consulta o decide el último ticket del repositorio. Nunca publica."""
     try:
+        if ident:
+            from agent_bus import pilot
+
+            pilot.inspect_ticket(ident, accion, observacion, authorize=autorizar)
+            return
+        require(accion not in ("cancelar", "reanudar", "solicitar-cambios"), "Indica --id.")
+        if accion == "procedimientos":
+            from agent_bus import procedures
+
+            require(not autorizar and not solo_importaciones, "Solo lectura.")
+            if observacion:
+                click.echo(procedures.read(observacion))
+            else:
+                for row in procedures.catalogue():
+                    click.echo(
+                        f"{row['name']} {row['version']} {row['trigger']} {' '.join(row['roles'])}"
+                    )
+            return
         repo, home = location()
         if not home.exists():
             raise ValueError("Aún no hay tickets en este repositorio.")
@@ -572,6 +694,66 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 raise ValueError("No hay tickets en este repositorio.")
             d = jobs.load(folder)
             require(d["repo"] == str(repo), "El ticket pertenece a otro repositorio.")
+            if accion in ("aprendizaje", "editorial", "contraste", "objetivo"):
+                from agent_bus import learning, returns
+
+                require(not solo_importaciones, "Opción incompatible.")
+                if accion == "aprendizaje":
+                    view = learning.inspect(home)
+                    if not observacion:
+                        view = dict(
+                            observaciones=len(view["events"]),
+                            propuestas=[
+                                k
+                                for k, v in view["cases"].items()
+                                if v.get("pending") and "proposal" in v
+                            ],
+                            decisiones=len(view["decisions"]),
+                        )
+                    click.echo(json.dumps(view, ensure_ascii=False))
+                    return
+                require(free and autorizar, "Requiere autorización y expediente libre.")
+                if accion == "editorial":
+                    action, *versions = (observacion or "").split()
+                    learning.edit(home, versions, action, autorizar)
+                    return
+                if accion == "contraste":
+                    payload = json.loads(click.get_text_stream("stdin").read())
+                    require(
+                        d.get("sha")
+                        and d["state"] in ("bloqueado", "pendiente de decisión")
+                        and jobs.git(folder / "target", "rev-parse", "topic") == d["sha"],
+                        "Candidato distinto.",
+                    )
+                    learning.observe(
+                        d,
+                        payload["checks"],
+                        payload["digest"],
+                        retrospective=payload.get("backfill", False),
+                    )
+                    jobs.save(folder, d)
+                    click.echo("Contraste registrado.")
+                    return
+                require(observacion and "hold" in d, "Indica operación y método de prueba.")
+                runtime.preflight()
+                if observacion == "ampliar":
+                    returns.extend(folder, d, json.loads(click.get_text_stream("stdin").read()))
+                else:
+                    op, method = (observacion or "").split()
+                    returns.policy(folder, d, op, method)
+                start(folder, d, lock.fileno())
+                click.echo("Devolución con objetivo y margen delegada en el mismo expediente.")
+                return
+            if accion == "ventana":
+                from agent_bus import correction
+
+                require(
+                    free and autorizar and observacion and not solo_importaciones,
+                    "Usa ticket ventana OPERACIÓN --autorizar para autorizar 30 minutos sin inferencia.",
+                )
+                window = correction.authorize_window(folder, d, observacion or "")
+                click.echo(json.dumps(window))
+                return
             if accion in ("recuperar", "reanudar-revision"):
                 require(
                     free
@@ -591,7 +773,12 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 )
                 jobs.save(folder, d)
                 jobs.notify(folder, d)
-            elif not free and "started" in d and time.time() - d["started"] > LIMIT:
+            elif (
+                not free
+                and not d.get("return_run")
+                and "started" in d
+                and time.time() - d["started"] > LIMIT
+            ):
                 click.echo("Plazo superado. El supervisor sigue ocupado.")
             if accion in ("recuperar", "reanudar-revision"):
                 reserve = jobs.review_reserve(d)
@@ -649,6 +836,28 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                 return
             if accion == "corregir":
                 require(free, "Hay una operación en curso.")
+                if "odoo" in d:
+                    from agent_bus import correction
+
+                    require(
+                        not solo_importaciones and observacion,
+                        "Se necesita solicitud JSON vinculada al candidato.",
+                    )
+                    request = json.loads(observacion or "{}")
+                    require(isinstance(request, dict), "Solicitud no válida.")
+                    correction.prepare(folder, d, request)
+                    report = correction.rehearsal(folder, d)
+                    click.echo(json.dumps(report, ensure_ascii=False))
+                    if autorizar:
+                        # Claude Code has no aggregate input + cache + output token cap.
+                        correction.bounded_call(
+                            d["hold"],
+                            "dev",
+                            correction.messages(folder, d)["dev"],
+                            None,
+                            partial(jobs.save, folder, d),
+                        )
+                    return
                 correct(
                     home, folder, d, lock.fileno(), observacion or "", solo_importaciones, autorizar
                 )
@@ -681,7 +890,10 @@ def ticket(accion: str, observacion: str | None, solo_importaciones: bool, autor
                     "No hay decisión pendiente.",
                 )
                 if accion == "aceptar":
-                    require(d["state"] == "pendiente de decisión", "Faltan verificaciones.")
+                    require(
+                        not d.get("hold") and d["state"] == "pendiente de decisión",
+                        "Faltan verificaciones o hay una objeción vigente.",
+                    )
                     asyncio.run(validate(folder, d))
                 d.update(
                     state="aceptado" if accion == "aceptar" else "rechazado",

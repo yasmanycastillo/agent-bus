@@ -200,3 +200,41 @@ def test_recover_only_pending_review(setup, monkeypatch):
         for k in ("started", "revision", "sha", "budget", "dev", "bob", "check")
     )
     assert cli.invoke(app, ["ticket", "reanudar-revision", "--autorizar"]).exit_code != 0
+
+
+def test_xml_must_be_explicit_tracked_and_declared(setup):
+    repo = setup / "demo"
+    addon = fixture(repo, "demo")
+    manifest = addon / "__manifest__.py"
+    manifest.write_text(
+        manifest.read_text()[:-1] + ", 'data':['views/form.xml','data/missing.xml']}"
+    )
+    (addon / "views").mkdir()
+    for name in ("form", "other"):
+        (addon / f"views/{name}.xml").write_text("<odoo/>")
+    jobs.git(repo, "add", ".")
+    jobs.git(repo, "commit", "-m", "Add views")
+    assert profile.prepare(repo, "demo", 80000)["files"] == ["calc.py"]
+    plan = profile.prepare(repo, "demo [xml:views/form.xml]", 80000)
+    assert plan["files"] == ["calc.py", "views/form.xml"]
+    profile.validate(plan)
+    for path in ("views/other.xml", "data/missing.xml", "../views/form.xml", "calc.py"):
+        with pytest.raises(ValueError, match="XML"):
+            profile.prepare(repo, f"demo [xml:{path}]", 80000)
+
+
+def test_explicit_module_with_dependency_context(setup):
+    repo = setup / "project"
+    fixture(repo, "demo", nested=True)
+    d = profile.prepare(repo, "[module:demo] usa helper_demo", 80000)
+    assert d["odoo"]["module"] == "demo"
+    with pytest.raises(ValueError, match="explícito"):
+        profile.prepare(repo, "[module:unknown] demo", 80000)
+
+
+def test_odoo_validates_xml_and_ruff_receives_python_only(setup, monkeypatch):
+    paths = ["models.py", "views/form.xml", "tests/test_flow.py"]
+    monkeypatch.setattr(profile, "suite", lambda *_: {"status": "passed"})
+    monkeypatch.setattr(runtime, "with_lint", lambda root, report, files: files)
+    assert jobs.run_suite(setup, {"odoo": {}, "lint": paths}) == [paths[0], paths[2]]
+    assert jobs.lint_paths({}, paths) == paths

@@ -1,0 +1,1 @@
+ticket,actividad_id,fase,actor,atribucion,inicio_utc,fin_utc,modelo,entrada_sin_cache,lectura_cache,creacion_cache,salida,tarifa_referencia,usd_equivalente_api,usd_imputados,atencion_min,vigilancia_min,espera_min,usd_hora,usd_infraestructura,evidencia,estado

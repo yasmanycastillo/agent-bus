@@ -1,0 +1,153 @@
+[
+  {
+    "name": "agent-bus-orientation",
+    "roles": [
+      "lead",
+      "dev",
+      "bob",
+      "verify"
+    ],
+    "trigger": "start",
+    "scope": "ticket",
+    "version": "1.0",
+    "source": "01 §4.1",
+    "sha256": "ee7066ae79df8b538a8cdb764b9b9eaa25f2f5acae683463eef94c141230fbad"
+  },
+  {
+    "name": "agent-bus-coordination",
+    "roles": [
+      "lead"
+    ],
+    "trigger": "start",
+    "scope": "ticket",
+    "version": "1.0",
+    "source": "01 §4.2",
+    "sha256": "69f3d0ff7bfcf871a7d61ee036433c41946df799bb533bc442acfbf9c6cabde6"
+  },
+  {
+    "name": "agent-bus-production",
+    "roles": [
+      "dev"
+    ],
+    "trigger": "work",
+    "scope": "ticket",
+    "version": "1.0",
+    "source": "01 §4.3",
+    "sha256": "f77af751505a65a457fb72a830f9b1c350a5a97527cf7bbc7a73668ba628bdaf"
+  },
+  {
+    "name": "agent-bus-review",
+    "roles": [
+      "bob"
+    ],
+    "trigger": "review",
+    "scope": "ticket",
+    "version": "1.0",
+    "source": "01 §4.4",
+    "sha256": "9a5cf8a1b8a72057c91f92d2addc9e89b7c902cffd3dc77332885d3fa8c592fd"
+  },
+  {
+    "name": "agent-bus-continuity",
+    "roles": [
+      "lead",
+      "dev",
+      "bob",
+      "verify"
+    ],
+    "trigger": "resume",
+    "scope": "ticket",
+    "version": "1.0",
+    "source": "01 §4.5",
+    "sha256": "4f9d38ddcf76314471eee82779c505a3731e1ef550876f2db563aa60f3558ded"
+  },
+  {
+    "name": "agent-bus-context-management",
+    "roles": [
+      "lead",
+      "dev",
+      "bob",
+      "verify"
+    ],
+    "trigger": "start",
+    "scope": "ticket",
+    "version": "1.0",
+    "source": "01 §4.6",
+    "sha256": "9ede447b8a8848e93a8581419341ff0e6b47cc61cc85c662cf75f6a4460a1b5d"
+  },
+  {
+    "name": "business-rule-validation",
+    "roles": [
+      "lead",
+      "dev",
+      "bob",
+      "verify"
+    ],
+    "trigger": "business",
+    "scope": "ticket",
+    "version": "1.0",
+    "source": "01 §4.7",
+    "sha256": "d71cfbf9c6caf13158e6d16efef723d36e7b398d33bc12efe5a9e15f5ff5292b"
+  },
+  {
+    "name": "odoo-project-discovery",
+    "roles": [
+      "lead"
+    ],
+    "trigger": "odoo",
+    "scope": "odoo18",
+    "version": "1.0",
+    "source": "01 §4.8",
+    "sha256": "dbf75cf67e2041ee2e65033181b305aa49a413bf01e60ed11d1c7236f1ae15db"
+  },
+  {
+    "name": "odoo-module-development",
+    "roles": [
+      "dev"
+    ],
+    "trigger": "development",
+    "scope": "odoo18",
+    "version": "1.0",
+    "source": "01 §4.9",
+    "sha256": "a10ecfe3bdf739e7c9539972467723648c22f7202dee5b494ff68d72c97f1b07"
+  },
+  {
+    "name": "odoo-document-propagation",
+    "roles": [
+      "lead",
+      "dev",
+      "bob",
+      "verify"
+    ],
+    "trigger": "documents",
+    "scope": "odoo18",
+    "version": "1.0",
+    "source": "01 §4.10",
+    "sha256": "9288608d63412e63b6031f0019aca12022ef352c5feeffe311e02cff3e7f9f70"
+  },
+  {
+    "name": "odoo-views-reports",
+    "roles": [
+      "dev",
+      "bob",
+      "verify"
+    ],
+    "trigger": "views",
+    "scope": "odoo18",
+    "version": "1.0",
+    "source": "01 §4.11",
+    "sha256": "e3ebcd475f085c32a43346417475ecf5bc15df9044aed84d3a88c82ac1976fc6"
+  },
+  {
+    "name": "odoo-testing",
+    "roles": [
+      "dev",
+      "bob",
+      "verify"
+    ],
+    "trigger": "odoo",
+    "scope": "odoo18",
+    "version": "1.0",
+    "source": "01 §4.12",
+    "sha256": "771509e850c3a9cc33e425880de2220552625607ed6f04cfa468294a9bb5f2a0"
+  }
+]

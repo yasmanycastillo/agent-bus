@@ -78,6 +78,8 @@ El operador registró una [observación informal sobre el relevo de E4](07-valid
 
 ### Para el futuro manifiesto de Agent Bus
 
+[Principio de aprendizaje continuo](../../manifiesto.md#aprendizaje-continuo)
+
 > **La memoria operativa pertenece al trabajo. La inteligencia que la interpreta es sustituible. El contexto debe poder preservarse, compactarse, verificarse y recuperarse al menor coste razonable.**
 
 > **Un agente debería poder abandonar una sesión sin abandonar el trabajo. Otro debería poder continuarlo sin tener que reconstruir la historia completa que lo hizo posible.**

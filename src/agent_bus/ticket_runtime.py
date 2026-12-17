@@ -93,7 +93,7 @@ def preflight() -> None:
     )
 
 
-def invoke(prompt: str, timeout: int) -> Data:
+def invoke(prompt: str, timeout: int, *, output_limit: int | None = None) -> Data:
     args = claude_box() + ["--share-net"]
     for name in ("resolv.conf", "hosts", "nsswitch.conf", "ssl"):
         args.extend(["--ro-bind", "/etc/" + name, "/etc/" + name])
@@ -115,13 +115,22 @@ def invoke(prompt: str, timeout: int) -> Data:
             "user",
         ]
     )
+    env = {"PATH": os.defpath}
+    if output_limit is not None:
+        args.extend(["--max-turns", "1"])
+        env.update(
+            CLAUDE_CODE_MAX_OUTPUT_TOKENS=str(output_limit),
+            CLAUDE_CODE_MAX_RETRIES="0",
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+            CLAUDE_CODE_EFFORT_LEVEL="low",
+        )
     result = subprocess.run(
         args,
         input=prompt,
         text=True,
         capture_output=True,
         timeout=timeout,
-        env={"PATH": os.defpath},
+        env=env,
     )
     require(result.stdout.strip(), "Claude no devolvió telemetría. Verifica sesión y cuota.")
     response: Data = json.loads(result.stdout)

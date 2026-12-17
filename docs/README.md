@@ -1,5 +1,7 @@
 # Documentación de agent-bus
 
+[Manifiesto de Agent Bus](manifiesto.md) · [Coste de coordinación por ticket](coste-coordinacion.md)
+
 ## Empezar y operar
 
 | Guía | Para qué sirve |

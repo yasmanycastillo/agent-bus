@@ -69,6 +69,10 @@ def prepare(repo: Path, text: str, limit: int) -> Data:
     require(len(modules) == len(manifests), "Hay módulos con nombre técnico duplicado.")
     words = set(re.findall(r"\w+", text.lower()))
     choices = list(modules) if len(modules) == 1 else [m for m in modules if m.lower() in words]
+    requested = re.findall(r"\[module:(\w+)\]", text)
+    if requested:
+        require(len(requested) == 1 and requested[0] in modules, "Módulo explícito inválido.")
+        choices = requested
     require(len(choices) == 1, "Identifica un módulo en la descripción entre " + ", ".join(modules))
     module = choices[0]
     core = environment()
@@ -142,6 +146,29 @@ def prepare(repo: Path, text: str, limit: int) -> Data:
 
     d = ticket.plan(repo, text, select(sources, 5), select(tests, 3))
     meta = manifests[manifest]
+    # Only explicitly named, tracked data files of this addon are editable.
+    for relative in dict.fromkeys(re.findall(r"\[xml:([^\]]*)\]", text)):
+        path = base / relative
+        require(
+            re.fullmatch(r"(?:views|report|data|security)/[a-zA-Z0-9_]+\.xml", relative)
+            and isinstance(meta.get("data"), (tuple, list))
+            and relative in meta["data"]
+            and path in paths
+            and len(d["files"]) < 10,
+            "XML fuera del alcance del módulo.",
+        )
+        d["files"].append(str(path))
+    d["rules"] = sorted(
+        set(d["rules"])
+        | {
+            str(parent / name)
+            for filename in d["files"]
+            for parent in PurePosixPath(filename).parents
+            for name in ("AGENTS.md", "CLAUDE.md")
+            if parent / name in paths
+        }
+    )
+    ticket.contents(repo, d)
     d["odoo"] = dict(
         module=module,
         version=meta["version"],
@@ -156,13 +183,31 @@ def prepare(repo: Path, text: str, limit: int) -> Data:
         "Dependencias: " + ", ".join(d["odoo"]["depends"]),
     ]
     d["budget"] = limit
+    d["procedure_version"] = 1
     d["producer_bytes"] = len(ticket.build_prompt(d, "dev", repo, "").encode())
     d["review_space"] = ticket.review_capacity(repo, d)
     return d
 
 
 def validate(d: Data) -> None:
-    expected = prepare(Path(d["repo"]), d["text"], d["budget"])
+    from agent_bus import procedures, ticket
+
+    repo = Path(d["repo"])
+    expected = prepare(repo, d["text"], d["budget"])
+    if "procedure_version" not in d:
+        # Compare historical sizes using the exact pre-procedure serialization.
+        sample = dict(expected, sha="0" * 40, diff="", preview={})
+
+        def original(role: str) -> int:
+            prompt = ticket.build_prompt(sample, role, repo, "")
+            return int(procedures.evidence(prompt, "historical")["before"])
+
+        expected.update(producer_bytes=original("dev"), review_space=90000 - original("bob"))
+    else:
+        require(
+            d["procedure_version"] == expected["procedure_version"],
+            "Versión de procedimientos incompatible.",
+        )
     require(
         all(
             expected[k] == d[k]

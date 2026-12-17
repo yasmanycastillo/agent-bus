@@ -2,7 +2,45 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
-## Current priority · First ticket accepted locally · Odoo ecf605b accepted locally
+## Blind advisory review 08 · 2026-12-16 Santo Domingo
+
+The individual purchases pilot ed3acade8d944e598c99b104c8077940 produced e65749578cba77990f050fc0da505b90189bf4dc. It remains pending human decision. No review mandate, integration, publication or acceptance. Its 5,511 tokens belong only to the prior run.
+
+Experiment 08 is closed with two spent dispatches and one model response. Never resend either sample. The valid control got an OAuth revocation error with zero reported tokens and no model. The operator renewed the same Max login. After a bounded recovery for the unsent sample, claude-opus-5-5 requested changes on the precision variant (4,775 new tokens, USD 0.0470138 client equivalent). Two predicted failures reproduced. The JSON was fenced, rejected by the strict parser and evaluated offline as data. Technical detection established for one defect. Rejection risk on a valid solution and comparative benefit remain unknown.
+
+Private evidence is in ~/agent-bus-08/08-evaluacion.zip. Never inject these materials into future participant prompts. The original external evaluator found the issue first. Only after scoring, two manual regression cases were added to pilot_fixture as opt-in checks_version=2 with matching fingerprints. The original profile and historical checks stay on v1. Detection increased from four to five of these five deliberate faults, with both positive controls passing. Isolated finding replay deduplicated by source. No automatic test generation, shared rule promotion, E4 change or acceptance. Servikarton and H31 remain suspended. ADR-004 remains Proposed.
+
+## Subscription pilot · 2026-12-16
+
+See [operator guide](docs/suscripcion.md). The local resolver profile uses disposable repositories, one selected client and the existing detached supervisor. Individual mode is limited to low-risk fixtures. Sequential mode requires E4 and G. Local doubles exercise both modes. Claude Max purchases pilot now requires first-party isolated login plus a recent local PNG fingerprint and interactive operator verification of disabled usage credits. The checked ID may be started once within five minutes with explicit authorization. Organization is rechecked at dispatch. Web status is not machine-verified. Operator evidence was subsequently collected for the individual run. Authorization for experiment 08 is separate and bounded. The previous business ticket and H31 remain suspended. ADR-004 remains Proposed.
+
+## Coordination accounting · 2026-12-16
+
+See [manifesto](docs/manifiesto.md) and [ticket economics](docs/coste-coordinacion.md). Start at discovery. Track coordinator usage separately from participants, human attention and reusable product development. Preserve incomplete costs as unknown and distinguish API equivalents from invoices. Private ledgers stay outside the repository.
+
+## Additional authorized return · 2026-12-16
+
+The local target route supports one further explicitly authorized delivery after a verified adverse second review. It archives the previous ticket snapshot, checks its private E4 receipt, reconciles all four earlier reports, and starts a separate mandate with the remaining authorized balance. The original profile limit remains intact. The operator controls acceptance. An adverse decision stops before the formal Git gate. A repeated rejection event on reopening was observed and deduplication corrected for subsequent runs without rewriting historical evidence. The local journal captured the decision but did not infer a new procedural rule from free text. No editorial promotion. ADR-004 remains Proposed and H31 suspended.
+
+## Continuous learning and targeted returns · 2026-12-16
+
+See docs/continuous-learning.md for the local incident journal, scoped retrieval, editorial decisions and reproduction. The opt-in target policy supersedes the preparation-only restriction below solely for an explicitly authorized return. Strict dispatch remains unchanged elsewhere. Synthetic verification covered 50 focused tests including recovery, isolation, private Git and E4 with simulated participants. No economic or cognitive benefit inferred. ADR-004 remains Proposed.
+General suite snapshot passed 1,650 tests with one skip and two warnings. The subsequent private return demonstrated receipt of the same scoped precedent by both roles. A verified correction of one criterion coexists with a separate change request. No final Git gate or acceptance follows a negative verdict. Deletion of the last relation merits an independent test when a contract refers to an event in the past. This is an observation awaiting editorial review, not a new shared rule.
+
+
+## Correction window · 2026-12-16
+
+A separately authorized correction window belongs to one existing operation. Use `ticket ventana OPERATION --autorizar` only on an explicit human grant. Replay returns the same window. The 30-minute clock starts at the first eligible dispatch, preserving the original start and shared balance. The current Claude Code transport lacks a verified aggregate token ceiling and remains disabled for strict returns. No automatic retry. Focused tests passed (43) including simulated expiry, replay and protection of the reviewer reserve. Client evidence remains private.
+
+## Correction preparation · 2026-12-16
+
+An operator objection can invalidate a technical recommendation. Keep the original approval as history and block acceptance in the current ticket. The local Odoo correction planner checks Git, independent E4 and G records and per-role counts before recording an idempotent hold. It uses incremental source context. The installed Claude adapter cannot cap aggregate input, cache and output tokens before dispatch. The correction path is preparation only. Do not reset the original deadline, infer permission to exceed a cap, or treat a simulated transport as a live review. Test a pending document before any quantity is processed and verify historical protection after cancellation and permitted deletion. The private ticket owns its evidence. No institutional rule was promoted. Phase 01 general suite 1,641 passed, one skipped, two warnings. Phase 02 focused suite 42 passed.
+
+## Operational procedures · 2026-12-16
+
+[Operational skills and deterministic transport evidence](docs/operational-skills.md). Agent Bus 0.3.1 on b5e9dca with local changes. Twelve versioned package resources, validated independently from a wheel in a separate directory. Tool-free participants receive selected numbered steps. Receipt does not establish use. Targeted suite 39 passed. Keep project-specific evidence in the private ticket directory. A previous technical approval is not sufficient when a business counterexample remains open. Never reset budget on recovery. ADR-004 remains Proposed.
+
+## Previous milestone · First ticket accepted locally · Odoo ecf605b accepted locally
 
 ## Reusable Odoo 18 preparation · 2026-12-16
 
