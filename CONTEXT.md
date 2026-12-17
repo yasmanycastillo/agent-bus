@@ -2,6 +2,16 @@
 
 Agent Bus records and governs work performed by independent agents and runtimes.
 
+## Verified private regression learning 09 · 2026-12-16 Santo Domingo
+
+Final validation included 27 targeted passes and a general run with 1,709 passes, one skip and two deprecation warnings. Ruff and the mypy baseline passed. See Informe.md in the evaluation package for the final focused rerun and outstanding type debt.
+
+The synthetic investigation ends here. No model dispatch, acceptance, publication or integration. The original 08 archive and individual ticket are unchanged. Its valid sample remains inconclusive. A fresh blind prompt for that sample alone is staged outside the evaluation package in ~/agent-bus-09/revision-pendiente. It requires separate authorization and a new clean session. Never replay the old pair.
+
+Purchases can opt into project-local checks with --regresiones-privadas. A rejected the two-decimal blob under V2. The verifier recorded two provenances for one exact-sum regression. In a new process B automatically froze it before evaluation. Identical V1 and blob passed with recovery off and failed with it on. Another project and a rounding policy selected nothing. Partial withdrawal still caught the defect via the maximum-value case from the float variant. Removing both cases restored the false green. Prior frozen plans do not change. Query with agent-bus ticket aprendizaje regresiones in the bound Git checkout. See docs/aprendizaje-verificable.md for scope and trust limits.
+
+V1/V2/V3 detected 4/5/6 of six known changes. V3 is manually designed and optional. No general rule was published. Explicit fenced-v1 parses the preserved response offline without changing 08. The portable evaluation, patch based on the complete local 08 tree and next Odoo proposal are in ~/agent-bus-09. Next step is a real scoped Odoo 18 incident, one official client per subscription, deterministic supervision, independent checks and human acceptance. The business oracle and the applicability of private cases still need technical work. Servikarton and H31 remain suspended. ADR-004 remains Proposed.
+
 ## Blind advisory review 08 · 2026-12-16 Santo Domingo
 
 The individual purchases pilot ed3acade8d944e598c99b104c8077940 produced e65749578cba77990f050fc0da505b90189bf4dc. It remains pending human decision. No review mandate, integration, publication or acceptance. Its 5,511 tokens belong only to the prior run.

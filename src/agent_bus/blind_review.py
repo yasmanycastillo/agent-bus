@@ -10,6 +10,7 @@ import time
 from uuid import uuid4
 
 from agent_bus import pilot, pilot_fixture, procedures, subscription, ticket, ticket_runtime as rt
+from agent_bus.structured_review import parse
 from agent_bus.ticket_runtime import Data, require
 
 ROOT = Path.home() / "agent-bus-08"
@@ -98,23 +99,7 @@ def prepare() -> None:
 
 
 def validate(raw: str) -> bool:
-    try:
-        data = json.loads(raw)
-    except (ValueError, RecursionError):
-        return False
-    return (
-        isinstance(data, dict)
-        and data.get("verdict") in ("approve", "changes_requested", "inconclusive")
-        and isinstance(data.get("summary"), str)
-        and isinstance(data.get("findings"), list)
-        and all(
-            isinstance(item, dict)
-            and {"criterion", "location", "cause", "input", "expected", "predicted", "blocking"}
-            <= item.keys()
-            and type(item["blocking"]) is bool
-            for item in data["findings"]
-        )
-    )
+    return bool(parse(raw)["valid"])
 
 
 def pending(folder: Path, d: Data, messages: dict[str, str]) -> list[str]:
@@ -159,13 +144,15 @@ def dispatch_pair(folder: Path, d: Data, messages: dict[str, str]) -> None:
         reply = subscription.invoke(d, "bob", prompt, min(420, remaining), folder)
         raw = reply.get("result", "")
         require(isinstance(raw, str), "Respuesta no textual")
+        audit = parse(raw, d.get("response_mode", "strict-v1"))
         usage = rt.usage(reply)
         call.update(
             phase="recibida",
             seconds=time.time() - call["started"],
             usage=usage,
             answer=procedures.digest(raw.encode()),
-            valid=validate(raw),
+            valid=audit["valid"],
+            parsing={k: v for k, v in audit.items() if k not in ("raw", "value")},
             error=bool(reply.get("is_error")),
         )
         write(folder / (ident + ".json"), dict(call=call, response=raw))

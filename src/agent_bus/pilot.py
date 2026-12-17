@@ -90,7 +90,8 @@ def valid(folder: Path, d: Data) -> None:
         and policy["uid"] == os.getuid()
         and policy["id"] == folder.name
         and policy["skills"] == procedures.INDEX
-        and policy["checks"] == fixture.fingerprints(policy["name"]),
+        and policy["checks"]
+        == fixture.fingerprints(policy["name"], version=policy.get("checks_version", 1)),
         "Mandato, titular o perfil cambiado.",
     )
     require((folder / "owner").read_text() == d["owner"], "Titular vencido.")
@@ -139,6 +140,8 @@ def launch(
     extra: bool,
     scenario: str,
     capture: Path | None = None,
+    checks_version: int = 1,
+    project: Path | None = None,
 ) -> None:
     require(not capture or (not demo and client == "claude"), "Captura solo para Claude Max real.")
     from agent_bus.cli.tickets import start, acquire
@@ -152,6 +155,7 @@ def launch(
         "Indica modalidad y una suscripción.",
     )
     require(scenario in SCENARIOS and (demo or name == "compras"), "Ensayo no permitido.")
+    require(project is None or name == "compras", "Memoria privada solo para compras.")
     root = home()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (root / "lock").open("a") as lock:
@@ -197,7 +201,8 @@ def launch(
             scenario=scenario,
             mode=mode,
             name=name,
-            checks=fixture.fingerprints(name),
+            checks=fixture.fingerprints(name, version=checks_version),
+            checks_version=checks_version,
             base_log=history(repo, "main"),
             limit=1 + int(extra),
             skills=procedures.INDEX,
@@ -210,6 +215,9 @@ def launch(
         click.echo(
             f"ID {folder.name} · {mode} · {client} · {p['limit']} por rol · 30 min · 420 s por proceso"
         )
+        if project is not None:
+            p["project"] = str(project.resolve())
+            p["local"] = fixture.project_ticket(project, folder.name, version=checks_version)
         try:
             fixture.calibrate(repo, d)
             click.echo("Base defectuosa y control correcto. " + contract)
@@ -323,6 +331,29 @@ def advance(d: Data, reason: str) -> None:
     d.update(attempt=d["attempt"] + 1, feedback=reason, step="produce")
 
 
+def verify_delivery(review: Path, d: Data) -> Data:
+    p = d["pilot"]
+    if "local" not in p:
+        result = fixture.check(review, d)
+    else:
+        from agent_bus import regressions
+
+        require((review / "test_importador.py").read_text() == fixture.VISIBLE, "Prueba modificada")
+        code = (review / "importador.py").read_bytes()
+        version = regressions.identity(code)
+        require(
+            jobs.git(review, "rev-parse", d["sha"] + ":importador.py") == version["git"],
+            "Blob distinto",
+        )
+        result = fixture.verify_ticket(Path(p["project"]), p["local"], code, version)
+        # Keep private cases and untrusted candidate output out of subsequent prompts.
+        if "recovered" in result:
+            result["recovered_count"] = len(result.pop("recovered"))
+    if "properties" in result:
+        result["properties"].pop("example", None)
+    return result
+
+
 async def execute(folder: Path, d: Data) -> None:
     p = d["pilot"]
     seq = p["mode"] == "revision-secuencial"
@@ -369,7 +400,7 @@ async def execute(folder: Path, d: Data) -> None:
                     time.sleep(3)
             review = folder / f"review-{d['round']}"
             if d["step"] == "check":
-                d["preview"] = fixture.check(review, d)
+                d["preview"] = verify_delivery(review, d)
                 d["preview"].update(
                     candidate=d["sha"], tree=jobs.git(review, "rev-parse", "HEAD^{tree}")
                 )
@@ -401,7 +432,7 @@ async def execute(folder: Path, d: Data) -> None:
                     advance(
                         d,
                         "No satisface el contrato. Reproduce la prueba visible y comprueba precisión, orden e inmutabilidad."
-                        if failed
+                        if failed or d["preview"]["exit"] == 0
                         else "Prueba visible fallida.",
                     )
                     event(folder, d, "Corrección", "Falló una comprobación del contrato.")
@@ -556,7 +587,7 @@ def inspect_ticket(ident: str, action: str, note: str | None, *, authorize: bool
             )
             valid(folder, d)
             require(
-                fixture.check(folder / f"review-{d['round']}", d)["status"] == "passed",
+                verify_delivery(folder / f"review-{d['round']}", d)["status"] == "passed",
                 "Controles caducados.",
             )
             if p["mode"] == "revision-secuencial":

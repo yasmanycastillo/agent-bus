@@ -98,7 +98,7 @@ def test_precision_checks_are_versioned(tmp_path):
     )
     assert [k for k in original if original[k] != updated[k]] == ["reserved"]
     assert pf.fixture("compras", version=2)[-1][:4] == pf.fixture("compras")[-1]
-    for invalid in [0, True, 3]:
+    for invalid in [0, True, 4]:
         with pytest.raises(ValueError):
             pf.fingerprints("compras", version=invalid)
     with pytest.raises(ValueError):

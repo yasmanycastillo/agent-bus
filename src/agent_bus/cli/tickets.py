@@ -302,6 +302,14 @@ def show(d: Data) -> None:
 @click.option(
     "--autorizar", is_flag=True, help="Autoriza el envío y gasto sin pregunta interactiva."
 )
+@click.option(
+    "--controles", type=click.IntRange(1, 3), help="Versión de controles del piloto de compras."
+)
+@click.option(
+    "--regresiones-privadas",
+    is_flag=True,
+    help="Vincula el perfil de compras al proyecto Git actual.",
+)
 @click.option("--piloto", type=click.Choice(["compras", "orden"]))
 @click.option("--modalidad", type=click.Choice(["individual", "revision-secuencial"]))
 @click.option("--suscripcion", type=click.Choice(["claude", "codex", "agy"]))
@@ -316,6 +324,8 @@ def show(d: Data) -> None:
 @click.option("--escenario", default="ok", hidden=True)
 def resolver(
     piloto: str | None,
+    controles: int | None,
+    regresiones_privadas: bool,
     modalidad: str | None,
     suscripcion: str | None,
     simular: bool,
@@ -337,6 +347,8 @@ def resolver(
     try:
         if (
             piloto
+            or regresiones_privadas
+            or controles
             or modalidad
             or suscripcion
             or simular
@@ -366,6 +378,8 @@ def resolver(
                 devolucion,
                 escenario,
                 acreditar,
+                controles or 1,
+                location()[0] if regresiones_privadas else None,
             )
             return
         repo, home = location()
@@ -678,6 +692,16 @@ def ticket(
         repo, home = location()
         if not home.exists():
             raise ValueError("Aún no hay tickets en este repositorio.")
+        if accion == "aprendizaje" and observacion == "regresiones":
+            from agent_bus.regressions import Ledger
+
+            ledger = Ledger(repo)
+            click.echo(
+                json.dumps(
+                    dict(effective=ledger.effective(), events=ledger.events()), ensure_ascii=False
+                )
+            )
+            return
         if accion == "preparacion":
             require(not (observacion or autorizar or solo_importaciones), "Consulta sin opciones.")
             record = max(
